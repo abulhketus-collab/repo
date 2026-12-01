@@ -39,14 +39,21 @@ static void GlintShowGreeting(void) {
     if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) return;
     if ([GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            [[GlintStateManager sharedManager] setupIfEnabled];
-            [GlintMediaObserver install];
-            [GlintPowerObserver install];
-            [GlintTorchObserver install];
-            [GlintBannerObserver install];
-            // v1.2.3: native countdown timer mirrored next to the clock
-            [GlintTimerModule install];
-            GlintShowGreeting();
+            @try {
+                [[GlintStateManager sharedManager] setupIfEnabled];
+                [GlintMediaObserver install];
+                [GlintPowerObserver install];
+                [GlintTorchObserver install];
+                [GlintBannerObserver install];
+                [GlintTimerModule install];
+                GlintShowGreeting();
+            } @catch (NSException *e) {
+                // Hard fail-safe: never let a startup exception loop SpringBoard.
+                NSLog(@"[Glint] startup failed: %@ - disabling tweak", e);
+                [GlintPrefs setBool:YES forKey:@"safetyDisabled"];
+                @try { [[GlintWindow sharedWindow] destroy]; } @catch (NSException *ignored) {}
+                @try { [GlintTimerModule uninstall]; } @catch (NSException *ignored) {}
+            }
         });
     }
 }

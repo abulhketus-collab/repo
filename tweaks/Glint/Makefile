@@ -13,7 +13,7 @@ Glint_FILES = Tweak.xm \
               GlintBannerObserver.m \
               GlintTimerModule.m \
               GlintPrefs.m
-Glint_FRAMEWORKS = UIKit CoreGraphics QuartzCore AudioToolbox MediaRemote IOKit AVFoundation
+Glint_FRAMEWORKS = UIKit CoreGraphics QuartzCore AudioToolbox IOKit AVFoundation
 Glint_CFLAGS = -Wno-unused-variable -Wno-unused-function -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
 Glint_LIBRARIES = substrate
 THEOS_PACKAGE_COMPRESSION = gzip

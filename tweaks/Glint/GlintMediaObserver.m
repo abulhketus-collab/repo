@@ -1,7 +1,8 @@
 #import "GlintMediaObserver.h"
 #import "GlintStateManager.h"
 #import "GlintPrefs.h"
-#import <MediaRemote/MediaRemote.h>
+#import <dlfcn.h>
+#import <CoreFoundation/CoreFoundation.h>
 #import <os/log.h>
 
 @interface SBMediaController : NSObject
@@ -9,10 +10,26 @@
 - (NSString *)nowPlayingTitle;
 - (NSString *)nowPlayingArtist;
 - (id)nowPlayingApplication;
+- (id)nowPlayingArtwork;
 - (BOOL)isPlaying;
 @end
 
+// MediaRemote is looked up at runtime: iOS 10.3.3 and iOS 12 ship different
+// symbol sets, so no load-time dependency on the framework is allowed.
+typedef void (*MRRegisterFn)(dispatch_queue_t);
+typedef void (*MRGetInfoFn)(dispatch_queue_t, void (^)(CFDictionaryRef));
+
+static MRRegisterFn gMRRegister = NULL;
+static MRGetInfoFn gMRGetInfo = NULL;
 static NSDictionary *gGlintLastMRInfo = nil;
+
+static void LoadMediaRemoteSymbols(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        gMRRegister = (MRRegisterFn)dlsym(RTLD_DEFAULT, "MRMediaRemoteRegisterForNowPlayingNotifications");
+        gMRGetInfo = (MRGetInfoFn)dlsym(RTLD_DEFAULT, "MRMediaRemoteGetNowPlayingInfo");
+    });
+}
 
 static void _glintMediaCallback(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -29,17 +46,19 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
 
 + (void)install {
     if (![GlintPrefs boolForKey:@"glintShowMusic" defaultValue:YES]) return;
-
-    // MediaRemote notifications are delivered to this queue; Darwin observer
-    // triggers a refresh of the island state when Safari/Music changes track.
-    MRMediaRemoteRegisterForNowPlayingNotifications(dispatch_get_main_queue());
-    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
-                                    NULL,
-                                    _glintMediaDarwinCallback,
-                                    CFSTR("com.apple.mobilemedia.remote.nowplaying.info"),
-                                    NULL,
-                                    CFNotificationSuspensionBehaviorDeliverImmediately);
-    [[GlintStateManager sharedManager] updateMusicState];
+    @try {
+        LoadMediaRemoteSymbols();
+        if (gMRRegister) gMRRegister(dispatch_get_main_queue());
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+                                        NULL,
+                                        _glintMediaDarwinCallback,
+                                        CFSTR("com.apple.mobilemedia.remote.nowplaying.info"),
+                                        NULL,
+                                        CFNotificationSuspensionBehaviorDeliverImmediately);
+        [[GlintStateManager sharedManager] updateMusicState];
+    } @catch (NSException *e) {
+        NSLog(@"[GlintMedia] install error (continuing without MediaRemote): %@", e);
+    }
 }
 
 + (void)uninstall {
@@ -52,7 +71,7 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
 
 + (NSDictionary *)currentNowPlayingInfo {
     @try {
-        // Primary source on iOS 12: SBMediaController (works for Music and Safari audio).
+        // Primary source: SBMediaController (works for Music and Safari audio).
         Class sbMediaCls = NSClassFromString(@"SBMediaController");
         if (sbMediaCls) {
             id media = [sbMediaCls performSelector:@selector(sharedInstance)];
@@ -66,8 +85,8 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
                     artist = [media performSelector:@selector(nowPlayingArtist)];
                 }
                 if (title && title.length > 0) {
-                    id app = nil;
                     NSString *bundleID = @"";
+                    id app = nil;
                     if ([media respondsToSelector:@selector(nowPlayingApplication)]) {
                         app = [media performSelector:@selector(nowPlayingApplication)];
                         if (app && [app respondsToSelector:@selector(bundleIdentifier)]) {
@@ -76,10 +95,8 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
                     }
                     UIImage *artwork = nil;
                     if ([media respondsToSelector:@selector(nowPlayingArtwork)]) {
-                        @try {
-                            id art = [media performSelector:@selector(nowPlayingArtwork)];
-                            if ([art isKindOfClass:[UIImage class]]) artwork = art;
-                        } @catch (NSException *e) { artwork = nil; }
+                        id art = [media performSelector:@selector(nowPlayingArtwork)];
+                        if ([art isKindOfClass:[UIImage class]]) artwork = art;
                     }
                     BOOL playing = NO;
                     if ([media respondsToSelector:@selector(isPlaying)]) playing = [media isPlaying];
@@ -95,26 +112,25 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
             }
         }
 
-        // Fallback: MediaRemote (async, cached between callbacks).
-        MRMediaRemoteGetNowPlayingInfo(dispatch_get_main_queue(), ^(CFDictionaryRef info) {
+        // Fallback: MediaRemote via dlsym (string keys only — no extern constants).
+        LoadMediaRemoteSymbols();
+        if (!gMRGetInfo) return nil;
+        gMRGetInfo(dispatch_get_main_queue(), ^(CFDictionaryRef info) {
             if (info) gGlintLastMRInfo = [(__bridge NSDictionary *)info copy];
             _glintMediaCallback();
         });
         NSDictionary *dict = gGlintLastMRInfo;
         if (!dict) return nil;
 
-        NSString *title = dict[@"title"] ?: dict[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoTitle];
-        NSString *artist = dict[@"artist"] ?: dict[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoArtist];
+        NSString *title = dict[@"title"];
+        NSString *artist = dict[@"artist"];
         if (!title || title.length == 0) return nil;
-
-        // v1.2.3: album artwork bytes -> UIImage (Safari web audio included)
         UIImage *artwork = nil;
-        NSData *artData = dict[@"artworkData"] ?: dict[(__bridge NSString *)kMRMediaRemoteNowPlayingInfoArtworkData];
+        NSData *artData = dict[@"artworkData"];
         if ([artData isKindOfClass:[NSData class]] && artData.length > 0) {
             UIImage *decoded = [UIImage imageWithData:artData];
             if (decoded) artwork = decoded;
         }
-
         return @{
             @"title": title,
             @"artist": artist ?: @"",
@@ -124,7 +140,7 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
             @"source": @"MediaRemote"
         };
     } @catch (NSException *e) {
-        os_log(OS_LOG_DEFAULT, "[GlintMedia] error: %@", e);
+        NSLog(@"[GlintMedia] error: %@", e);
         return nil;
     }
 }

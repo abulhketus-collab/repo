@@ -201,10 +201,16 @@ static GlintWindow *_sharedWindow = nil;
         // Всегда обновляем UI, даже если тип тот же — контент может быть другим (новое уведомление)
         self.currentType = type;
         self.hidden = NO;
-        [self populateWithState:state];
-        [self animateToType:type animated:animated];
-        [self scheduleAutoCollapse];
-        GlintWinLog(@"show state %ld animated=%d", (long)type, animated);
+        @try {
+            [self populateWithState:state];
+            [self animateToType:type animated:animated];
+            [self scheduleAutoCollapse];
+            GlintWinLog(@"show state %ld animated=%d", (long)type, animated);
+        } @catch (NSException *e) {
+            // Never crash SpringBoard because of a cosmetic island update.
+            NSLog(@"[Glint] showState error: %@", e);
+            self.hidden = YES;
+        }
     }
 }
 
