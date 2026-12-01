@@ -184,15 +184,18 @@ static void C60DarwinCallback(CFNotificationCenterRef center, void *observer,
 // Thermal throttle check
 // -----------------------------------------------------------------------------
 static BOOL C60IsThermalThrottled(void) {
-    if (!gC60Thermal) return NO;   // v1.0.3: user can turn thermal protection off
-    NSProcessInfoThermalState state = [NSProcessInfo.processInfo thermalState];
-    if (state == NSProcessInfoThermalStateSerious || state == NSProcessInfoThermalStateCritical) {
-        if (!gC60ThermalThrottled) {
-            C60_LOG(@"Thermal throttle detected — disabling 60fps");
-            gC60ThermalThrottled = YES;
+    if (!gC60Thermal) return NO;   // user can turn thermal protection off
+    if (@available(iOS 11.0, *)) {
+        NSProcessInfoThermalState state = [NSProcessInfo.processInfo thermalState];
+        if (state == NSProcessInfoThermalStateSerious || state == NSProcessInfoThermalStateCritical) {
+            if (!gC60ThermalThrottled) {
+                C60_LOG(@"Thermal throttle detected — disabling 60fps");
+                gC60ThermalThrottled = YES;
+            }
+            return YES;
         }
-        return YES;
     }
+    // iOS 10.3.3 has no NSProcessInfo.thermalState — skip this check safely.
     gC60ThermalThrottled = NO;
     return NO;
 }
