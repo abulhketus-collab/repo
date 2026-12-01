@@ -38,7 +38,10 @@ static void GlintShowGreeting(void) {
     %orig;
     if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) return;
     if ([GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) {
-        dispatch_async(dispatch_get_main_queue(), ^{
+        // Delay hooks installation: iOS 10 SpringBoard is still finishing
+        // its own UI setup when applicationDidFinishLaunching: returns.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
             @try {
                 [[GlintStateManager sharedManager] setupIfEnabled];
                 [GlintMediaObserver install];
