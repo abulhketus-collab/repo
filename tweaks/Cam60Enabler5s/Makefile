@@ -1,5 +1,5 @@
-TARGET = iphone:clang:12.4:12.0
-ARCHS = arm64
+TARGET = iphone:clang:12.4:10.0
+ARCHS = arm64 armv7
 INSTALL_TARGET_PROCESSES = Camera
 
 include $(THEOS)/makefiles/common.mk
