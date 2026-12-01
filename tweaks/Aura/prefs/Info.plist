@@ -7,9 +7,9 @@
 	<key>CFBundleIdentifier</key><string>com.cocxace.aura.prefs</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundlePackageType</key><string>BNDL</string>
-	<key>CFBundleShortVersionString</key><string>1.2.4</string>
+	<key>CFBundleShortVersionString</key><string>1.2.5</string>
 	<key>CFBundleSignature</key><string>????</string>
-	<key>CFBundleVersion</key><string>1.2.4</string>
+	<key>CFBundleVersion</key><string>1.2.5</string>
 	<key>NSPrincipalClass</key><string>AuraRootListController</string>
 </dict>
 </plist>

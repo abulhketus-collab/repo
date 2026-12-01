@@ -7,9 +7,9 @@
 	<key>CFBundleIdentifier</key><string>com.cocxace.cam60enabler5s.prefs</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundlePackageType</key><string>BNDL</string>
-	<key>CFBundleShortVersionString</key><string>1.0.4</string>
+	<key>CFBundleShortVersionString</key><string>1.0.5</string>
 	<key>CFBundleSignature</key><string>????</string>
-	<key>CFBundleVersion</key><string>1.0.4</string>
+	<key>CFBundleVersion</key><string>1.0.5</string>
 	<key>NSPrincipalClass</key><string>Cam60RootListController</string>
 </dict>
 </plist>

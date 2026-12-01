@@ -1,6 +1,6 @@
 Package: com.cocxace.volt
 Name: Volt
-Version: 1.2.4
+Version: 1.2.5
 Architecture: iphoneos-arm
 Description: Battery percent color by level with configurable thresholds for iOS 12
 Maintainer: cocxace <@cocxace>

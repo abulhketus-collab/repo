@@ -1,6 +1,6 @@
 Package: com.cocxace.echo
 Name: Echo
-Version: 1.2.4
+Version: 1.2.5
 Architecture: iphoneos-arm
 Description: Live carrier text override with CFPreferences and darwin reload for iOS 12
 Maintainer: cocxace <@cocxace>
