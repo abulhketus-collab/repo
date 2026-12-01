@@ -7,6 +7,8 @@ static NSTimer *_pollTimer = nil;
 static NSInteger _remaining = -1;
 static BOOL _wasActive = NO;
 static BOOL _finishFired = NO;
+static NSDate *gTimerEndDate = nil;
+static NSInteger gMissedReads = 0;
 
 #define GlintTLog(fmt, ...) \
     do { if ([GlintPrefs debugEnabled]) \
@@ -64,6 +66,7 @@ static void TimerDeepSearch(id node, NSString *path, NSDate **endDate, CGFloat *
 }
 
 static NSInteger TimerComputeRemaining(void) {
+    NSInteger result = -1;
     @try {
         NSArray *candidateKeys = @[@"timerState", @"timer", @"timers", @"countdown", @"countdownTimer", @"state"];
         for (NSString *ck in candidateKeys) {
@@ -74,7 +77,6 @@ static NSInteger TimerComputeRemaining(void) {
                 if (CFGetTypeID(raw) == CFDictionaryGetTypeID()) {
                     dict = [(__bridge NSDictionary *)raw copy];
                 } else if (CFGetTypeID(raw) == CFArrayGetTypeID()) {
-                    // wrap the array so the deep search can walk it
                     dict = @{@"__wrapped": (__bridge NSArray *)raw};
                 }
                 if (dict) {
@@ -83,18 +85,23 @@ static NSInteger TimerComputeRemaining(void) {
                     BOOL paused = NO;
                     TimerDeepSearch(dict, ck, &endDate, &secondsLeft, &paused);
                     if (endDate && !paused) {
+                        gTimerEndDate = endDate;
+                        gMissedReads = 0;
                         CGFloat delta = (CGFloat)[endDate timeIntervalSinceNow];
-                        if (delta > 0 && delta < 86400.0) return (NSInteger)delta;
+                        if (delta > 0 && delta < 86400.0) result = (NSInteger)delta;
+                    } else if (secondsLeft > 0 && !paused) {
+                        gMissedReads = 0;
+                        result = (NSInteger)secondsLeft;
                     }
-                    if (secondsLeft > 0 && !paused) return (NSInteger)secondsLeft;
                 }
-                CFRelease(raw);
             }
+            CFRelease(raw);
+            if (result > 0) break;
         }
     } @catch (NSException *e) {
         GlintTLog(@"compute remaining exception: %@", e);
     }
-    return -1;
+    return result;
 }
 
 #pragma mark - Poll
@@ -112,6 +119,19 @@ static void TimerPoll(void) {
     }
 
     NSInteger remaining = TimerComputeRemaining();
+
+    // Drift-free countdown: keep computing from the cached endDate even if
+    // mobiletimerd's plist is temporarily unreadable. Three misses clear it.
+    if (remaining < 0 && gTimerEndDate) {
+        NSTimeInterval delta = [gTimerEndDate timeIntervalSinceNow];
+        if (delta > 0) {
+            remaining = (NSInteger)delta;
+        } else {
+            remaining = 0;
+        }
+        gMissedReads++;
+        if (gMissedReads >= 3) gTimerEndDate = nil;
+    }
 
     dispatch_async(dispatch_get_main_queue(), ^{
         if (remaining > 0) {

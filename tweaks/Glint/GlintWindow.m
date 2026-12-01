@@ -186,6 +186,10 @@ static GlintWindow *_sharedWindow = nil;
 
 - (void)showState:(nullable GlintState *)state animated:(BOOL)animated {
     @autoreleasepool {
+        if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) {
+            self.hidden = YES;
+            return;
+        }
         if (![GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) {
             self.hidden = YES;
             return;
@@ -220,9 +224,10 @@ static GlintWindow *_sharedWindow = nil;
     _subtitleLabel.text = state.subtitle;
 
     BOOL isMusic = (state.type == GlintStateMusic);
-    [self setWavesVisible:isMusic];
+    BOOL playing = state ? state.isPlaying : NO;
+    [self setWavesVisible:(isMusic && playing)];
     BOOL beatPulse = [GlintPrefs boolForKey:@"glintBeatPulse" defaultValue:YES];
-    [self setBeatPulseActive:(isMusic && beatPulse)];
+    [self setBeatPulseActive:(isMusic && playing && beatPulse)];
 
     NSString *glintPosition = [GlintPrefs stringForKey:@"glintPosition" defaultValue:@"top"];
     if ([glintPosition isEqualToString:@"minimal"]) {
@@ -236,7 +241,7 @@ static GlintWindow *_sharedWindow = nil;
     }
 
     // Расположить волны справа в текущем bounds окна
-    if (isMusic && state.type == GlintStateMusic) {
+    if (isMusic && playing) {
         CGRect rect = self.bounds;
         CGFloat startX = rect.size.width - 40.f;
         CGFloat step = 6.f;

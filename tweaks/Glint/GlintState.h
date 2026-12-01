@@ -23,6 +23,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, nullable) UIImage *icon;
 @property (nonatomic, assign) CFTimeInterval timestamp;
 @property (nonatomic, assign) BOOL persistent;
+@property (nonatomic, assign) BOOL isPlaying;
 
 - (instancetype)initWithType:(GlintStateType)type key:(NSString *)key priority:(NSInteger)priority;
 

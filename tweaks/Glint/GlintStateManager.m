@@ -186,6 +186,8 @@ static NSTimeInterval gLastNotifAt = 0;
     s.title = title;
     s.subtitle = artist ?: @"";
     s.bundleID = clientBundle ?: @"";
+    id playingValue = info[@"playing"];
+    s.isPlaying = playingValue ? [playingValue boolValue] : YES;
     s.timestamp = CACurrentMediaTime();
     // v1.2.3: album artwork from MediaRemote (works for Safari web audio too),
     // falling back to the app icon

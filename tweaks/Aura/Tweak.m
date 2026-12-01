@@ -285,6 +285,15 @@ static void AuraLaunchApp(NSString *bundleID, NSString *fallbackURL) {
 
 static void (*orig_longPress)(id self, SEL _cmd, id btn);
 static void hook_longPress(id self, SEL _cmd, id btn) {
+    if ([AuraPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) {
+        if (orig_longPress) orig_longPress(self, _cmd, btn);
+        return;
+    }
+    // Arbitration: if ActionButton12 is installed, let it own the hardware button.
+    if ([[NSFileManager defaultManager] fileExistsAtPath:@"/Library/MobileSubstrate/DynamicLibraries/ActionButton12.dylib"]) {
+        if (orig_longPress) orig_longPress(self, _cmd, btn);
+        return;
+    }
     if (AuraEnabled() && !AuraShouldSuppressHUD()) {
         [[AuraManager shared] toggleHUD];
         return;

@@ -36,6 +36,7 @@ static void GlintShowGreeting(void) {
 %hook SpringBoard
 - (void)applicationDidFinishLaunching:(id)application {
     %orig;
+    if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) return;
     if ([GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) {
         dispatch_async(dispatch_get_main_queue(), ^{
             [[GlintStateManager sharedManager] setupIfEnabled];

@@ -125,6 +125,7 @@ static BOOL C60BoolPref(CFStringRef key, BOOL defval) {
 static void C60LoadPrefs(void) {
     @try {
         gC60Enabled      = C60BoolPref(CFSTR("enabled"), NO);
+        if (C60BoolPref(CFSTR("safetyDisabled"), NO)) gC60Enabled = NO;
         gC60SlowMo       = C60BoolPref(CFSTR("slowmo"), NO);
         gC60Thermal      = C60BoolPref(CFSTR("thermal"), YES);
         gC60AutoDisable  = C60BoolPref(CFSTR("autodis"), YES);

@@ -148,6 +148,19 @@
 			<key>footerText</key>
 			<string>Lumina by @cocxace</string>
 		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Safety</string>
+			<key>footerText</key><string>Emergency kill switch. Disables all hooks without a respring.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>default</key><false/>
+			<key>defaults</key><string>com.cocxace.lumina</string>
+			<key>key</key><string>safetyDisabled</string>
+			<key>label</key><string>Emergency Disable</string>
+			<key>PostNotification</key><string>com.cocxace.lumina/reload</string>
+		</dict>
 	</array>
 	<key>title</key>
 	<string>Lumina</string>

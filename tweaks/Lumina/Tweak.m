@@ -138,6 +138,10 @@ static void hook_viewWillAppear(id self, SEL _cmd, BOOL animated) {
     if (orig_viewWillAppear) ((void (*)(id, SEL, BOOL))orig_viewWillAppear)(self, _cmd, animated);
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
+            CFTypeRef sf = CFPreferencesCopyAppValue(CFSTR("safetyDisabled"), CFSTR("com.cocxace.lumina"));
+            BOOL off = sf && CFGetTypeID(sf) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)sf);
+            if (sf) CFRelease(sf);
+            if (off) return;
             if (![LuminaPrefs boolForKey:@"enabled" defaultValue:YES]) return;
             LuminaShowAOD();
         } @catch (NSException *e) {

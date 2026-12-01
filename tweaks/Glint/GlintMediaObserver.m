@@ -81,11 +81,14 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
                             if ([art isKindOfClass:[UIImage class]]) artwork = art;
                         } @catch (NSException *e) { artwork = nil; }
                     }
+                    BOOL playing = NO;
+                    if ([media respondsToSelector:@selector(isPlaying)]) playing = [media isPlaying];
                     return @{
                         @"title": title,
                         @"artist": artist ?: @"",
                         @"bundleID": bundleID ?: @"",
                         @"artwork": artwork ?: [NSNull null],
+                        @"playing": @(playing),
                         @"source": @"SBMediaController"
                     };
                 }
@@ -117,6 +120,7 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
             @"artist": artist ?: @"",
             @"bundleID": @"",
             @"artwork": artwork ?: [NSNull null],
+            @"playing": @(YES),
             @"source": @"MediaRemote"
         };
     } @catch (NSException *e) {

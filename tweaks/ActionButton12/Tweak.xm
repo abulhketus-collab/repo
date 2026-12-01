@@ -32,6 +32,7 @@ static NSTimeInterval gLastHomePressTime = 0;
 %hook SpringBoard
 
 - (void)_hardwareButtonLongPressed:(id)btn {
+    if ([AB12Prefs boolForKey:@"safetyDisabled" defaultValue:NO]) { %orig; return; }
     AB12Manager *mgr = [AB12Manager sharedManager];
     if (mgr.enabled && (mgr.trigger == AB12TriggerPower || mgr.trigger == AB12TriggerBoth)) {
         [mgr toggleHUD];
@@ -41,6 +42,7 @@ static NSTimeInterval gLastHomePressTime = 0;
 }
 
 - (void)_hardwareButtonPressed:(id)btn {
+    if ([AB12Prefs boolForKey:@"safetyDisabled" defaultValue:NO]) { %orig; return; }
     AB12Manager *mgr = [AB12Manager sharedManager];
     if (mgr.enabled && (mgr.trigger == AB12TriggerHome || mgr.trigger == AB12TriggerBoth)) {
         NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
@@ -60,6 +62,7 @@ static NSTimeInterval gLastHomePressTime = 0;
 %hook SBHomeHardwareButtonActions
 
 - (void)performDoublePressActions {
+    if ([AB12Prefs boolForKey:@"safetyDisabled" defaultValue:NO]) { %orig; return; }
     AB12Manager *mgr = [AB12Manager sharedManager];
     if (mgr.enabled && (mgr.trigger == AB12TriggerHome || mgr.trigger == AB12TriggerBoth)) {
         [mgr toggleHUD];
@@ -73,6 +76,7 @@ static NSTimeInterval gLastHomePressTime = 0;
 %hook SBHomeHardwareButton
 
 - (void)doublePress:(id)sender {
+    if ([AB12Prefs boolForKey:@"safetyDisabled" defaultValue:NO]) { %orig; return; }
     AB12Manager *mgr = [AB12Manager sharedManager];
     if (mgr.enabled && (mgr.trigger == AB12TriggerHome || mgr.trigger == AB12TriggerBoth)) {
         [mgr toggleHUD];

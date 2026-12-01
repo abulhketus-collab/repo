@@ -60,6 +60,10 @@ static void (*orig_carrier)(id self, SEL _cmd);
 static void hook_carrier(id self, SEL _cmd) {
     if (orig_carrier) orig_carrier(self, _cmd);
     @try {
+        CFTypeRef sf = CFPreferencesCopyAppValue(CFSTR("safetyDisabled"), CFSTR("com.cocxace.echo"));
+        BOOL off = sf && CFGetTypeID(sf) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)sf);
+        if (sf) CFRelease(sf);
+        if (off) return;
         if (!EchoEnabledLoose()) return;
         NSString *txt = EchoCarrierText();
         if (txt.length > 0 && [self respondsToSelector:@selector(setValue:forKey:)]) {

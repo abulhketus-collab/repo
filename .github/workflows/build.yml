@@ -159,3 +159,69 @@ jobs:
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/dispatches" -f ref=main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download built debs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: deb-*
+          merge-multiple: true
+          path: debs-new
+
+      - name: Verify package structure
+        run: |
+          python3 - <<'PY'
+          import os, struct, tarfile, gzip, lzma, io
+          ok = True
+          for fn in sorted(os.listdir('debs-new')):
+              if not fn.endswith('.deb'):
+                  continue
+              data = open(os.path.join('debs-new', fn), 'rb').read()
+              p = 8
+              members = {}
+              while p < len(data):
+                  h = data[p:p+60]
+                  name = h[:16].decode(errors='replace').strip().rstrip('/')
+                  size = int(h[48:58].decode().strip())
+                  members[name] = data[p+60:p+60+size]
+                  p += 60 + size + (size % 2)
+              payload = None
+              for k, v in members.items():
+                  if k.startswith('data.tar'):
+                      payload = v
+              if payload is None:
+                  print('FAIL no data archive', fn)
+                  ok = False
+                  continue
+              try:
+                  raw = gzip.decompress(payload)
+              except Exception:
+                  raw = lzma.decompress(payload, format=lzma.FORMAT_ALONE)
+              tf = tarfile.open(fileobj=io.BytesIO(raw))
+              names = tf.getnames()
+              dylibs = [n for n in names if n.endswith('.dylib')]
+              if not dylibs:
+                  print('FAIL no dylib', fn)
+                  ok = False
+                  continue
+              blob = tf.extractfile(dylibs[0]).read()
+              archs = []
+              if blob[:4] == b'\xca\xfe\xba\xbe':
+                  count = struct.unpack('>I', blob[4:8])[0]
+                  archs = [struct.unpack('>I', blob[8+i*20:12+i*20])[0] for i in range(count)]
+              if 12 not in archs or 0x100000c not in archs:
+                  print('FAIL architectures', fn, [hex(a) for a in archs])
+                  ok = False
+              if not any('PreferenceBundles' in n and n.endswith('/Info.plist') for n in names):
+                  print('FAIL bundle Info.plist', fn)
+                  ok = False
+              if not any('PreferenceBundles' in n and n.endswith('/Root.plist') for n in names):
+                  print('FAIL bundle Root.plist', fn)
+                  ok = False
+              print('OK', fn, [hex(a) for a in archs])
+          if not ok:
+              raise SystemExit(1)
+          PY

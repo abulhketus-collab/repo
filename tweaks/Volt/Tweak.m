@@ -162,6 +162,10 @@ static void VoltDarwinCallback(CFNotificationCenterRef center, void *observer,
 static void (*orig_setCol)(id self, SEL _cmd, UIColor *color);
 static void hook_setCol(id self, SEL _cmd, UIColor *color) {
     @try {
+        CFTypeRef sf = CFPreferencesCopyAppValue(CFSTR("safetyDisabled"), CFSTR("com.cocxace.volt"));
+        BOOL off = sf && CFGetTypeID(sf) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)sf);
+        if (sf) CFRelease(sf);
+        if (off) return;
         float level = VoltPercent();
         if (level >= 0.0) {
             float highAt = VoltNumber(@"highThreshold", 40.0);
