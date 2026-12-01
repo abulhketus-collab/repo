@@ -22,10 +22,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 356
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.actionbutton12_1.2.4_iphoneos-arm.deb
-Size: 36192
-MD5sum: 16519b53dc62e7f64beca65196f3d66d
-SHA1: c5d87f2794904e608aeed3d68301dd959d872dee
-SHA256: 434c485552ca22bd776e6f1920862ec1f9f78e460d786e2eea63d42ef9b620be
+Size: 36568
+MD5sum: 0503da7d11b2db8099e8378bb94711ea
+SHA1: be117f4b628190374c5b174fe6fa9aff850c4e75
+SHA256: 1de2b36f49d60612d2dd18a9201c9dfbd63a02a2dbd6eab63c33ead391e0cc20
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Action Button HUD for iOS 12: long-press Power / double-tap Home panel with torch, camera, voice memos, screenshot, Wi-Fi, Bluetooth
@@ -56,10 +56,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 352
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.aura_1.2.4_iphoneos-arm.deb
-Size: 26408
-MD5sum: e5e96a9d817b4eff8e0d7e25d1605b70
-SHA1: 11852a33d6894fd554f65a5e67f4dea1a9d77d82
-SHA256: aae949f380c48bbfc9518752cf3b19f0dcb028392cef166aa11d94500919bbfa
+Size: 26898
+MD5sum: 849b885f8d851fd292302ea12fcb3bad
+SHA1: 35cad69209e502511c928697c30b9dd0173c5509
+SHA256: e04c9e7611a8e94a4de97d03d7e14653ab235da0326cbc825b4c28203789f007
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Premium Action Button HUD: long-press panel with torch, camera, voice memos and screenshot
@@ -90,10 +90,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 316
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.cam60enabler5s_1.0.4_iphoneos-arm.deb
-Size: 19892
-MD5sum: 3eb591325c68ad04fb7411beda05d521
-SHA1: 5aec2b32e66d1fc8278a14f0b1171c282eb1c4db
-SHA256: 2e2375fbd7ddc11f63e13074e1f3aa623d5e41ce14e38e2855df695b1879f3d4
+Size: 19974
+MD5sum: 73afcff11aa96f8480eb3802e04a188b
+SHA1: c4dd92bee41db0322401f84fd43c4a33af454a81
+SHA256: 0c062cbb7395f46be1f9f9008a6a70250d8cd81b185df16de1becbc8cfc8419c
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Force 1080p Full HD video recording at 60 FPS on iPhone 5s Camera app (A7). Overrides CameraUI and AVFoundation frame-rate checks.
@@ -124,10 +124,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 308
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.echo_1.2.4_iphoneos-arm.deb
-Size: 10626
-MD5sum: 49ca2507c066f85fb654d273df68d937
-SHA1: b23b5318242d6d41d36a5669bfc48da9b1d99eb3
-SHA256: 796af85b0577d7e79c09e851a8c828a93532fbc832f5628f4e062e95d4fa2d09
+Size: 10820
+MD5sum: 606b7a11ecbbea0b6dfd12c919928751
+SHA1: ec20c2a33a1823e42e0d82b82e9357e3197ad509
+SHA256: b926795101016017f761d222797bea3b44757fdd49eb29a7d84ba9be6b8f2a56
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Live carrier text override with CFPreferences and darwin reload for iOS 12
@@ -157,10 +157,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 460
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.glint_1.2.4_iphoneos-arm.deb
-Size: 61858
-MD5sum: 641e96be601e7cd987e3c476598f40ef
-SHA1: d95cc5803a540483deaac88200fcca7726d3e8c0
-SHA256: 6bfff273e2e89991a8578adadb707a8ee645f7ab3a502beb85c1679a50f41cf5
+Size: 62470
+MD5sum: 3e997751d13f80b0eaa01515c909b89c
+SHA1: 08f1f01d678d691c2244b714d40d026c1c4e667d
+SHA256: 02f46818ebdfefe90c61411f2a4db133fdcd0912a35a60f293e4f848b09c640f
 Section: Tweaks
 Description: Dynamic Island for iOS 12 notchless devices: notifications, charging, now-playing with artwork, native countdown timer, customizable glow (any color, rainbow, blink), beat pulse - all with spring animations
 Author: cocxace <@cocxace>
@@ -187,13 +187,13 @@ Package: com.cocxace.lumina
 Version: 1.2.4
 Architecture: iphoneos-arm
 Maintainer: cocxace <@cocxace>
-Installed-Size: 312
+Installed-Size: 316
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.lumina_1.2.4_iphoneos-arm.deb
-Size: 18238
-MD5sum: b32114cc08adc082a74aaadda7ea7913
-SHA1: 518cb9b0280d4bc581618f6ad12a73093c4fbd3d
-SHA256: 6ea41c5261f6b8d6c42446e285d24691b8ce34064871cfc586cb09090be29184
+Size: 18388
+MD5sum: 8c42250c596c88f2176fb694e88e25a8
+SHA1: 9ac88e5c826e9c5edf2bd31dfa165829b73cffce
+SHA256: 10e3b5eefc3284b8a91fd9e60b9d79005174b03e0f222f590f0f87114401b9c9
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Always-On-Display styled lock screen: dimmed overlay with live clock and date
@@ -224,10 +224,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 316
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.volt_1.2.4_iphoneos-arm.deb
-Size: 15936
-MD5sum: a0bdc926431c3f8d9a33b3d12aaa7fcb
-SHA1: 698e5510e84344edf63c4667c334187607738bd7
-SHA256: e5cb49491c97e34605da33093f268041e55cb9520e45cfca22c80a78fec0b543
+Size: 16150
+MD5sum: d9f54669c3608038002a63a5f5064cc2
+SHA1: 23359f70261794dee90c2118c9c469fa7e1c8854
+SHA256: 26314bd8fa7fc9896ce158a5a3369211d014fc32a352431ddcf839a0ab83effa
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Battery percent color by level with configurable thresholds for iOS 12
