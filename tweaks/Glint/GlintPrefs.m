@@ -74,7 +74,8 @@ static void GlintReloadCallback(CFNotificationCenterRef center, void *observer,
         @"glintSpringDamping": @(18.f),
         @"glintAutoCollapseDelay": @(4.f),
         @"glintHapticOnTap": @(YES),
-        @"glintDebug": @(NO)
+        @"glintDebug": @(NO),
+        @"glintIOS10Enabled": @(NO)
     };
     for (NSString *key in defs) {
         if (CFPreferencesCopyAppValue((__bridge CFStringRef)key, GLINT_APP_ID) == NULL) {

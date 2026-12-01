@@ -37,6 +37,9 @@ static void GlintShowGreeting(void) {
 - (void)applicationDidFinishLaunching:(id)application {
     %orig;
     if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) return;
+    // iOS 10.3.3 is opt-in: never risk a SpringBoard boot loop.
+    if ([[[UIDevice currentDevice] systemVersion] hasPrefix:@"10."] &&
+        ![GlintPrefs boolForKey:@"glintIOS10Enabled" defaultValue:NO]) return;
     if ([GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) {
         // Delay hooks installation: iOS 10 SpringBoard is still finishing
         // its own UI setup when applicationDidFinishLaunching: returns.

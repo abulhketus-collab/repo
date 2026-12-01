@@ -1,6 +1,6 @@
 Package: com.cocxace.glint
 Name: Glint
-Version: 1.2.6
+Version: 1.2.7
 Architecture: iphoneos-arm
 Description: Dynamic Island for iOS 12 notchless devices: notifications, charging, now-playing with artwork, native countdown timer, customizable glow (any color, rainbow, blink), beat pulse - all with spring animations
 Maintainer: cocxace <@cocxace>
