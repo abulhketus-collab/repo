@@ -5,6 +5,7 @@
 #import <objc/runtime.h>
 #import <notify.h>
 #import <CoreFoundation/CoreFoundation.h>
+#import "CocxaceLog.h"
 
 #pragma mark - Preferences
 
@@ -26,6 +27,7 @@ static NSString *EchoCarrierText(void) {
         return text;
     } @catch (NSException *e) {
         NSLog(@"[Tweak Error] Echo prefs: %@", e);
+        CocxaceLog(@"Echo", @"error", @"exception", @"%@", e);
         return @"cocxace ⚡";
     }
 }
@@ -71,6 +73,7 @@ static void hook_carrier(id self, SEL _cmd) {
         }
     } @catch (NSException *e) {
         NSLog(@"[Tweak Error] Echo carrier: %@", e);
+        CocxaceLog(@"Echo", @"error", @"exception", @"%@", e);
     }
 }
 
@@ -98,6 +101,7 @@ static void EchoDarwinCallback(CFNotificationCenterRef center, void *observer,
 }
 
 __attribute__((constructor)) static void initEcho() {
+    CocxaceLog(@"Echo", @"info", @"launch", @"process=%@", [[NSProcessInfo processInfo] processName]);
     @autoreleasepool {
         NSLog(@"[CocxaceTweak] Echo 1.2.3 loaded");
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
@@ -115,10 +119,10 @@ __attribute__((constructor)) static void initEcho() {
                 method_setImplementation(m, (IMP)hook_carrier);
                 NSLog(@"[CocxaceTweak] Echo carrier hook installed");
             } else {
-                NSLog(@"[Tweak Error] Echo: _updateCarrierItems not found on this firmware");
+                CocxaceLog(@"Echo", @"error", @"nslog", @"[Tweak Error] Echo: _updateCarrierItems not found on this firmware");
             }
         } else {
-            NSLog(@"[Tweak Error] Echo: SBStatusBarStateAggregator not found");
+            CocxaceLog(@"Echo", @"error", @"nslog", @"[Tweak Error] Echo: SBStatusBarStateAggregator not found");
         }
     }
 }

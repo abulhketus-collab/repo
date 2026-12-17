@@ -1,6 +1,7 @@
 #import "AuraHUDView.h"
 #import <AudioToolbox/AudioToolbox.h>
 #import <AVFoundation/AVFoundation.h>
+#import "CocxaceLog.h"
 
 @interface AuraHUDView ()
 @property (nonatomic, strong) UIWindow *hudWindow;

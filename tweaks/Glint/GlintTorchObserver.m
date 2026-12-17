@@ -3,6 +3,7 @@
 #import "GlintPrefs.h"
 #import <AVFoundation/AVFoundation.h>
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 @implementation GlintTorchObserver
 

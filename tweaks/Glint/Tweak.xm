@@ -8,6 +8,7 @@
 #import "GlintTimerModule.h"
 #import "GlintState.h"
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 #define GlintXLog(fmt, ...) \
     do { if ([GlintPrefs debugEnabled]) \
@@ -19,7 +20,7 @@ static void GlintShowGreeting(void) {
         GlintState *s = [[GlintState alloc] initWithType:GlintStateNone
                                                         key:@"glint-greeting"
                                                  priority:500];
-        s.title = @"Glint 1.2.3";
+        s.title = @"Glint 1.2.8";
         s.subtitle = @"Dynamic Island active";
         s.persistent = NO;
         s.timestamp = CACurrentMediaTime();
@@ -56,6 +57,7 @@ static void GlintShowGreeting(void) {
             } @catch (NSException *e) {
                 // Hard fail-safe: never let a startup exception loop SpringBoard.
                 NSLog(@"[Glint] startup failed: %@ - disabling tweak", e);
+                CocxaceLog(@"Glint", @"error", @"exception", @"%@", e);
                 [GlintPrefs setBool:YES forKey:@"safetyDisabled"];
                 @try { [[GlintWindow sharedWindow] destroy]; } @catch (NSException *ignored) {}
                 @try { [GlintTimerModule uninstall]; } @catch (NSException *ignored) {}
@@ -90,6 +92,7 @@ static void GlintShowGreeting(void) {
 %end  // %group GlintGroup
 
 %ctor {
+    CocxaceLog(@"Glint", @"info", @"launch", @"process=%@", [[NSProcessInfo processInfo] processName]);
     @autoreleasepool {
         %init(GlintGroup);
     }

@@ -5,6 +5,7 @@
 #import "AB12Prefs.h"
 
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 #define AB12Log(fmt, ...) \
     do { if ([AB12Prefs sharedPrefs].debugEnabled) \
@@ -90,6 +91,7 @@ static NSTimeInterval gLastHomePressTime = 0;
 %end  // %group ActionButton12Group
 
 %ctor {
+    CocxaceLog(@"ActionButton12", @"info", @"launch", @"process=%@", [[NSProcessInfo processInfo] processName]);
     @autoreleasepool {
         %init(ActionButton12Group);
     }

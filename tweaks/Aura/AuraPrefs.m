@@ -1,5 +1,6 @@
 #import "AuraPrefs.h"
 #import <CoreFoundation/CoreFoundation.h>
+#import "CocxaceLog.h"
 
 @implementation AuraPrefs
 

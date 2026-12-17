@@ -4,6 +4,7 @@
 #import <dlfcn.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 @interface SBMediaController : NSObject
 + (instancetype)sharedInstance;
@@ -57,7 +58,7 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
                                         CFNotificationSuspensionBehaviorDeliverImmediately);
         [[GlintStateManager sharedManager] updateMusicState];
     } @catch (NSException *e) {
-        NSLog(@"[GlintMedia] install error (continuing without MediaRemote): %@", e);
+        CocxaceLog(@"Glint", @"error", @"nslog", @"[GlintMedia] install error (continuing without MediaRemote): %@", e);
     }
 }
 
@@ -140,7 +141,7 @@ static void _glintMediaDarwinCallback(CFNotificationCenterRef center, void *obse
             @"source": @"MediaRemote"
         };
     } @catch (NSException *e) {
-        NSLog(@"[GlintMedia] error: %@", e);
+        CocxaceLog(@"Glint", @"error", @"nslog", @"[GlintMedia] error: %@", e);
         return nil;
     }
 }

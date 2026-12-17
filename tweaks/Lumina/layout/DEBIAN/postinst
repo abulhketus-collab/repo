@@ -1,0 +1,8 @@
+#!/bin/sh
+if [ -x /usr/bin/uicache ]; then
+    /usr/bin/uicache -a >/dev/null 2>&1 || /usr/bin/uicache >/dev/null 2>&1
+else
+    uicache >/dev/null 2>&1 || true
+fi
+killall -9 SpringBoard >/dev/null 2>&1 || true
+exit 0

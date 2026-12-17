@@ -4,6 +4,7 @@
 #import <objc/message.h>
 #import "AB12HUDView.h"
 #import <notify.h>
+#import "CocxaceLog.h"
 
 #define AB12Log(fmt, ...) NSLog(@"[ActionButton12] " fmt, ##__VA_ARGS__)
 #define PREF_PATH @"/var/mobile/Library/Preferences/com.cocxace.actionbutton12.plist"
@@ -79,7 +80,7 @@ static void PreferencesChangedCallback(CFNotificationCenterRef center, void *obs
                 [weakSelf hideHUD];
             };
         } @catch (NSException *e) {
-            NSLog(@"[ActionButton12] Error setting up HUD window: %@", e);
+            CocxaceLog(@"ActionButton12", @"error", @"nslog", @"[ActionButton12] Error setting up HUD window: %@", e);
         }
     });
 }
@@ -146,7 +147,7 @@ static void PreferencesChangedCallback(CFNotificationCenterRef center, void *obs
                 [self showHUD];
             }
         } @catch (NSException *e) {
-            NSLog(@"[ActionButton12] Error in toggleHUD: %@", e);
+            CocxaceLog(@"ActionButton12", @"error", @"nslog", @"[ActionButton12] Error in toggleHUD: %@", e);
         }
     });
 }
@@ -156,7 +157,7 @@ static void PreferencesChangedCallback(CFNotificationCenterRef center, void *obs
         @try {
             [[AB12HUDWindow sharedWindow] hideWithCompletion:nil];
         } @catch (NSException *e) {
-            NSLog(@"[ActionButton12] destroy error: %@", e);
+            CocxaceLog(@"ActionButton12", @"error", @"nslog", @"[ActionButton12] destroy error: %@", e);
         }
     });
 }
@@ -169,7 +170,7 @@ static void PreferencesChangedCallback(CFNotificationCenterRef center, void *obs
             AudioServicesPlaySystemSound(1519);
             [[AB12HUDWindow sharedWindow] showWithActions:[self currentActions] showSliders:self.showSliders];
         } @catch (NSException *e) {
-            NSLog(@"[ActionButton12] Error in showHUD: %@", e);
+            CocxaceLog(@"ActionButton12", @"error", @"nslog", @"[ActionButton12] Error in showHUD: %@", e);
         }
     });
 }
@@ -179,7 +180,7 @@ static void PreferencesChangedCallback(CFNotificationCenterRef center, void *obs
         @try {
             [[AB12HUDWindow sharedWindow] hideWithCompletion:nil];
         } @catch (NSException *e) {
-            NSLog(@"[ActionButton12] Error in hideHUD: %@", e);
+            CocxaceLog(@"ActionButton12", @"error", @"nslog", @"[ActionButton12] Error in hideHUD: %@", e);
         }
     });
 }

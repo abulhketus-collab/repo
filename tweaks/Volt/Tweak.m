@@ -9,6 +9,7 @@
 #import <os/log.h>
 
 #import "VoltPrefs.h"
+#import "CocxaceLog.h"
 
 #define VoltLog(fmt, ...) \
     do { if ([VoltPrefs sharedPrefs].debugEnabled) \
@@ -184,11 +185,13 @@ static void hook_setCol(id self, SEL _cmd, UIColor *color) {
         }
     } @catch (NSException *e) {
         NSLog(@"[Tweak Error] Volt battery: %@", e);
+        CocxaceLog(@"Volt", @"error", @"exception", @"%@", e);
     }
     if (orig_setCol) orig_setCol(self, _cmd, color);
 }
 
 __attribute__((constructor)) static void initVolt() {
+    CocxaceLog(@"Volt", @"info", @"launch", @"process=%@", [[NSProcessInfo processInfo] processName]);
     @autoreleasepool {
         NSLog(@"[CocxaceTweak] Volt 1.2.3 loaded");
 
@@ -207,10 +210,10 @@ __attribute__((constructor)) static void initVolt() {
                 method_setImplementation(m, (IMP)hook_setCol);
                 NSLog(@"[CocxaceTweak] Volt color hook installed");
             } else {
-                NSLog(@"[Tweak Error] Volt: setTextColor: not found on this firmware");
+                CocxaceLog(@"Volt", @"error", @"nslog", @"[Tweak Error] Volt: setTextColor: not found on this firmware");
             }
         } else {
-            NSLog(@"[Tweak Error] Volt: UIStatusBarBatteryPercentItemView not found");
+            CocxaceLog(@"Volt", @"error", @"nslog", @"[Tweak Error] Volt: UIStatusBarBatteryPercentItemView not found");
         }
     }
 }

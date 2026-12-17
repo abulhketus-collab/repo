@@ -1,4 +1,5 @@
 #import "GlintState.h"
+#import "CocxaceLog.h"
 
 @implementation GlintState
 

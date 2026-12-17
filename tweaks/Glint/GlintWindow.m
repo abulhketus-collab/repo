@@ -4,6 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 #define kGlintPillWidth        120.f
 #define kGlintPillHeight        32.f
@@ -209,6 +210,7 @@ static GlintWindow *_sharedWindow = nil;
         } @catch (NSException *e) {
             // Never crash SpringBoard because of a cosmetic island update.
             NSLog(@"[Glint] showState error: %@", e);
+            CocxaceLog(@"Glint", @"error", @"exception", @"%@", e);
             self.hidden = YES;
         }
     }

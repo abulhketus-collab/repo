@@ -2,6 +2,7 @@
 #import "GlintPrefs.h"
 #import "GlintStateManager.h"
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 static NSTimer *_pollTimer = nil;
 static NSInteger _remaining = -1;

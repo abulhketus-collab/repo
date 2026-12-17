@@ -6,6 +6,7 @@
 #import "GlintPowerObserver.h"
 #import "GlintTorchObserver.h"
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 NSString *const GlintStateDidChangeNotification = @"GlintStateDidChangeNotification";
 

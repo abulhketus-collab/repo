@@ -18,6 +18,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
+#import "CocxaceLog.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
 #import <notify.h>
@@ -156,6 +157,7 @@ static void C60LoadPrefs(void) {
                 gC60Enabled, gC60SlowMo, gC60Bitrate, gC60Quality, (long)gC60Profile, gC60Thermal, gC60AutoDisable);
     } @catch (NSException *e) {
         C60_LOG(@"Prefs load error: %@", e);
+        CocxaceLog(@"Cam60Enabler5s", @"error", @"exception", @"%@", e);
         gC60Enabled = NO;   // any prefs error -> stock camera behavior
     }
 }
@@ -168,7 +170,7 @@ static void C60WriteBackDisabled(void) {
         CFPreferencesAppSynchronize(C60_APP_ID);
         C60_LOG(@"Auto-disable: wrote enabled=false to prefs");
     } @catch (NSException *e) {
-        C60_LOG(@"Auto-disable write failed: %@", e);
+        CocxaceLog(@"Cam60Enabler5s", @"error", @"nslog", @"Auto-disable write failed: %@", e);
     }
 }
 
@@ -259,7 +261,7 @@ typedef void *(*IMP_TRAMPOLINE)(void);
 static void C60HookMethod(Class cls, SEL sel, IMP newImp, IMP *oldImp) {
     Method m = class_getInstanceMethod(cls, sel);
     if (!m) {
-        C60_LOG(@"class_getInstanceMethod failed for %@", NSStringFromSelector(sel));
+        CocxaceLog(@"Cam60Enabler5s", @"error", @"nslog", @"class_getInstanceMethod failed for %@", NSStringFromSelector(sel));
         return;
     }
     if (oldImp) *oldImp = method_getImplementation(m);
@@ -388,7 +390,7 @@ static BOOL hook_lockForCfg(id self, SEL _cmd, void **errorPtr) {
     BOOL success = orig_lockForCfg(self, _cmd, errorPtr);
     if (!success) {
         gC60LockFailures++;
-        C60_LOG(@"lockForConfiguration FAILED (count %ld)", (long)gC60LockFailures);
+        CocxaceLog(@"Cam60Enabler5s", @"error", @"nslog", @"lockForConfiguration FAILED (count %ld)", (long)gC60LockFailures);
         // v1.0.3: repeated lock failures mean the pipeline rejects our config —
         // fall back to stock instead of letting the camera app hang or crash
         if (gC60LockFailures >= 3) {
@@ -434,7 +436,7 @@ static void hook_setVidSettings(id self, SEL _cmd, id settings) {
             return;
         }
     } @catch (NSException *e) {
-        C60_LOG(@"bitrate injection failed, stock settings kept: %@", e);
+        CocxaceLog(@"Cam60Enabler5s", @"error", @"nslog", @"bitrate injection failed, stock settings kept: %@", e);
     }
     orig_setVidSettings(self, _cmd, settings);
 }
@@ -443,6 +445,7 @@ static void hook_setVidSettings(id self, SEL _cmd, id settings) {
 // Constructor
 // -----------------------------------------------------------------------------
 __attribute__((constructor)) static void Cam60Enabler5sInit(void) {
+    CocxaceLog(@"Cam60Enabler5s", @"info", @"launch", @"process=%@", [[NSProcessInfo processInfo] processName]);
     @autoreleasepool {
         C60_LOG(@"Cam60Enabler5s loaded — 1080p @ 60 FPS on iPhone 5s (A7)");
 
@@ -470,7 +473,7 @@ __attribute__((constructor)) static void Cam60Enabler5sInit(void) {
             C60HookMethod(camPrefs, @selector(isBack60FPSVideoSupported), (IMP)hook_isBack60FPS, (IMP *)&orig_isBack60FPS);
             C60HookMethod(camPrefs, NSSelectorFromString(@"supportsVideoConfiguration60FPS"), (IMP)hook_supports60Cfg, (IMP *)&orig_supports60Cfg);
         } else {
-            C60_LOG(@"CAMUserPreferences class not found on this firmware");
+            CocxaceLog(@"Cam60Enabler5s", @"error", @"nslog", @"CAMUserPreferences class not found on this firmware");
         }
 
         // Hook CAMCaptureCapabilities
@@ -478,7 +481,7 @@ __attribute__((constructor)) static void Cam60Enabler5sInit(void) {
         if (camCaps) {
             C60HookMethod(camCaps, @selector(supportedVideoConfigurations), (IMP)hook_supportedVideoConfigs, (IMP *)&orig_supportedVideoConfigs);
         } else {
-            C60_LOG(@"CAMCaptureCapabilities class not found");
+            CocxaceLog(@"Cam60Enabler5s", @"error", @"nslog", @"CAMCaptureCapabilities class not found");
         }
 
         // Hook CAMConfigurationDelegate
@@ -486,7 +489,7 @@ __attribute__((constructor)) static void Cam60Enabler5sInit(void) {
         if (camCfg) {
             C60HookMethod(camCfg, NSSelectorFromString(@"captureSession:canSetVideoConfiguration:"), (IMP)hook_canSetVidCfg, (IMP *)&orig_canSetVidCfg);
         } else {
-            C60_LOG(@"CAMConfigurationDelegate class not found");
+            CocxaceLog(@"Cam60Enabler5s", @"error", @"nslog", @"CAMConfigurationDelegate class not found");
         }
 
         // Hook AVCaptureDeviceFormat
@@ -494,7 +497,7 @@ __attribute__((constructor)) static void Cam60Enabler5sInit(void) {
         if (avFormat) {
             C60HookMethod(avFormat, @selector(videoSupportedFrameRateRanges), (IMP)hook_frameRateRanges, (IMP *)&orig_frameRateRanges);
         } else {
-            C60_LOG(@"AVCaptureDeviceFormat not found");
+            CocxaceLog(@"Cam60Enabler5s", @"error", @"nslog", @"AVCaptureDeviceFormat not found");
         }
 
         // Hook AVCaptureDevice
@@ -504,7 +507,7 @@ __attribute__((constructor)) static void Cam60Enabler5sInit(void) {
             C60HookMethod(avDevice, @selector(setActiveVideoMaxFrameDuration:), (IMP)hook_setMaxDur, (IMP *)&orig_setMaxDur);
             C60HookMethod(avDevice, @selector(lockForConfiguration:), (IMP)hook_lockForCfg, (IMP *)&orig_lockForCfg);
         } else {
-            C60_LOG(@"AVCaptureDevice not found");
+            CocxaceLog(@"Cam60Enabler5s", @"error", @"nslog", @"AVCaptureDevice not found");
         }
 
         // Hook AVCaptureSession

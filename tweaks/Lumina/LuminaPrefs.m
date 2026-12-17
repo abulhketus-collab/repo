@@ -1,6 +1,7 @@
 #import "LuminaPrefs.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 #define LUMINA_APP_ID CFSTR("com.cocxace.lumina")
 #define LUMINA_RELOAD_NOTIFICATION CFSTR("com.cocxace.lumina/reload")

@@ -4,7 +4,7 @@ ARCHS = arm64 armv7
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = Echo
-Echo_FILES = Tweak.m
+Echo_FILES = Tweak.m CocxaceLog.m
 Echo_FRAMEWORKS = UIKit
 Echo_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
 
@@ -24,3 +24,12 @@ Echoprefs_CFLAGS = -fobjc-arc
 Echoprefs_RESOURCE_FILES = prefs/Info.plist prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/bundle.mk
+
+# Home-screen settings app
+APPLICATION_NAME = EchoSettings
+EchoSettings_FILES = app/SettingsApp.m
+EchoSettings_FRAMEWORKS = UIKit
+EchoSettings_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
+EchoSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png
+
+include $(THEOS_MAKE_PATH)/application.mk

@@ -4,6 +4,7 @@
 #import <IOKit/IOKitLib.h>
 #import <IOKit/ps/IOPowerSources.h>
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 static CFRunLoopSourceRef _glintPowerRLS = NULL;
 

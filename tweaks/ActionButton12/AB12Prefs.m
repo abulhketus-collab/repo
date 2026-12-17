@@ -2,6 +2,7 @@
 #import "AB12Common.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 #define AB12_PREFS_VERSION 2
 

@@ -1,8 +1,8 @@
 Package: com.cocxace.aura
 Name: Aura
-Version: 1.2.5
+Version: 1.2.6
 Architecture: iphoneos-arm
-Description: Premium Action Button HUD: long-press panel with torch, camera, voice memos and screenshot
+Description: Premium Action Button HUD: long-press panel with torch, camera, voice memos and screenshot Includes a Home Screen settings app and logs diagnostics to logs.json.
 Maintainer: cocxace <@cocxace>
 Author: cocxace <@cocxace>
 Section: Tweaks

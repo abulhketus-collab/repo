@@ -4,7 +4,7 @@ ARCHS = arm64 armv7
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = Aura
-Aura_FILES = Tweak.m AuraHUDView.m AuraPrefs.m
+Aura_FILES = Tweak.m CocxaceLog.m AuraHUDView.m AuraPrefs.m
 Aura_FRAMEWORKS = UIKit CoreGraphics QuartzCore AudioToolbox AVFoundation
 Aura_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
 
@@ -24,3 +24,12 @@ Auraprefs_CFLAGS = -fobjc-arc
 Auraprefs_RESOURCE_FILES = prefs/Info.plist prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/bundle.mk
+
+# Home-screen settings app
+APPLICATION_NAME = AuraSettings
+AuraSettings_FILES = app/SettingsApp.m
+AuraSettings_FRAMEWORKS = UIKit
+AuraSettings_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
+AuraSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png
+
+include $(THEOS_MAKE_PATH)/application.mk

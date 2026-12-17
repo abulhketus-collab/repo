@@ -4,7 +4,7 @@ ARCHS = arm64 armv7
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = Lumina
-Lumina_FILES = Tweak.m LuminaPrefs.m
+Lumina_FILES = Tweak.m CocxaceLog.m LuminaPrefs.m
 Lumina_FRAMEWORKS = UIKit CoreGraphics QuartzCore
 Lumina_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
 
@@ -24,3 +24,12 @@ Luminaprefs_CFLAGS = -fobjc-arc
 Luminaprefs_RESOURCE_FILES = prefs/Info.plist prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/bundle.mk
+
+# Home-screen settings app
+APPLICATION_NAME = LuminaSettings
+LuminaSettings_FILES = app/SettingsApp.m
+LuminaSettings_FRAMEWORKS = UIKit
+LuminaSettings_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
+LuminaSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png
+
+include $(THEOS_MAKE_PATH)/application.mk

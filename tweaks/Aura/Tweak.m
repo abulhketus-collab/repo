@@ -11,6 +11,7 @@
 
 #import "AuraPrefs.h"
 #import "AB12Common.h"
+#import "CocxaceLog.h"
 
 #define AuraLog(fmt, ...) \
     do { if ([AuraPrefs sharedPrefs].debugEnabled) \
@@ -84,7 +85,7 @@ static void AuraTorchToggle(void) {
             [device unlockForConfiguration];
         }
     } @catch (NSException *e) {
-        NSLog(@"[Aura] torch error: %@", e);
+        CocxaceLog(@"Aura", @"error", @"nslog", @"[Aura] torch error: %@", e);
     }
 }
 
@@ -107,7 +108,7 @@ static void AuraLaunchApp(NSString *bundleID, NSString *fallbackURL) {
         NSURL *url = [NSURL URLWithString:fallbackURL];
         [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
     } @catch (NSException *e) {
-        NSLog(@"[Aura] launch error: %@", e);
+        CocxaceLog(@"Aura", @"error", @"nslog", @"[Aura] launch error: %@", e);
     }
 }
 
@@ -200,7 +201,7 @@ static void AuraLaunchApp(NSString *bundleID, NSString *fallbackURL) {
             default: break;
         }
     } @catch (NSException *e) {
-        NSLog(@"[Aura] action error: %@", e);
+        CocxaceLog(@"Aura", @"error", @"nslog", @"[Aura] action error: %@", e);
     }
     [self dismissPanel];
 }
@@ -262,6 +263,7 @@ static void AuraLaunchApp(NSString *bundleID, NSString *fallbackURL) {
             }
         } @catch (NSException *e) {
             NSLog(@"[Tweak Error] Aura toggleHUD: %@", e);
+            CocxaceLog(@"Aura", @"error", @"exception", @"%@", e);
         }
     });
 }
@@ -302,6 +304,7 @@ static void hook_longPress(id self, SEL _cmd, id btn) {
 }
 
 __attribute__((constructor)) static void initAura() {
+    CocxaceLog(@"Aura", @"info", @"launch", @"process=%@", [[NSProcessInfo processInfo] processName]);
     @autoreleasepool {
         NSLog(@"[CocxaceTweak] Aura 1.2.3 loaded");
         Class sb = objc_getClass("SpringBoard");

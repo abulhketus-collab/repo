@@ -12,7 +12,7 @@ Glint_FILES = Tweak.xm \
               GlintTorchObserver.m \
               GlintBannerObserver.m \
               GlintTimerModule.m \
-              GlintPrefs.m
+              GlintPrefs.m CocxaceLog.m
 Glint_FRAMEWORKS = UIKit CoreGraphics QuartzCore AudioToolbox IOKit AVFoundation
 Glint_CFLAGS = -Wno-unused-variable -Wno-unused-function -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
 Glint_LIBRARIES = substrate
@@ -31,3 +31,12 @@ GlintPreferences_CFLAGS = -fobjc-arc
 GlintPreferences_RESOURCE_FILES = prefs/Info.plist prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/bundle.mk
+
+# Home-screen settings app
+APPLICATION_NAME = GlintSettings
+GlintSettings_FILES = app/SettingsApp.m
+GlintSettings_FRAMEWORKS = UIKit
+GlintSettings_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
+GlintSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png
+
+include $(THEOS_MAKE_PATH)/application.mk

@@ -1,6 +1,7 @@
 #import "GlintPrefs.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <os/log.h>
+#import "CocxaceLog.h"
 
 #define GLINT_APP_ID CFSTR("com.cocxace.glint")
 #define GLINT_PREFS_VERSION 3

@@ -3,6 +3,7 @@
 #import "GlintPrefs.h"
 #import <os/log.h>
 #import <objc/runtime.h>
+#import "CocxaceLog.h"
 
 extern void MSHookMessageEx(Class _class, SEL sel, IMP imp, IMP *result);
 

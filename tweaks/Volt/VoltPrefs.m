@@ -1,5 +1,6 @@
 #import "VoltPrefs.h"
 #import <CoreFoundation/CoreFoundation.h>
+#import "CocxaceLog.h"
 
 #define VOLT_APP_ID CFSTR("com.cocxace.volt")
 

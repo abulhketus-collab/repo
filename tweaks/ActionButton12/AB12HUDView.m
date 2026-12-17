@@ -1,4 +1,5 @@
 #import "AB12HUDView.h"
+#import "CocxaceLog.h"
 
 #define BUNDLE_PATH @"/Library/PreferenceBundles/ActionButton12Prefs.bundle"
 #define APP_SUPPORT_PATH @"/var/mobile/Library/Preferences/ActionButton12"
