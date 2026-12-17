@@ -49,6 +49,23 @@ Description: Action Button HUD for iOS 12: long-press Power / double-tap Home pa
 Author: cocxace <@cocxace>
 Name: ActionButton12
 
+Package: com.cocxace.actionbutton12
+Version: 1.2.6
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 544
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.actionbutton12_1.2.6_iphoneos-arm.deb
+Size: 48156
+MD5sum: a121f188e2cddcf77e540afc471018af
+SHA1: fcba33ae905884a51128691255a6cb46ac932fc9
+SHA256: 9ed0ed8ee73f0fe256e359f79315df08a70d55c0bd4eae90768cd4be6bf886a3
+Section: Tweaks
+Homepage: https://github.com/abulhketus-collab/repo
+Description: Action Button HUD for iOS 12: long-press Power / double-tap Home panel with torch, camera, voice memos, screenshot, Wi-Fi, Bluetooth Includes a Home Screen settings app and logs diagnostics to logs.json.
+Author: cocxace <@cocxace>
+Name: ActionButton12
+
 Package: com.cocxace.aura
 Version: 1.2.3
 Architecture: iphoneos-arm
@@ -97,6 +114,23 @@ SHA256: ad24e31b4381e55d3d694197b579463c70a65e47c24aa171c8b12387135e6d33
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Premium Action Button HUD: long-press panel with torch, camera, voice memos and screenshot
+Author: cocxace <@cocxace>
+Name: Aura
+
+Package: com.cocxace.aura
+Version: 1.2.6
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 512
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.aura_1.2.6_iphoneos-arm.deb
+Size: 38822
+MD5sum: c139ffad94d63261cbbf65b52b80c9d5
+SHA1: ed941b3e3b21c0e8dd1010d801e99e37bdae5271
+SHA256: 9d9e8e934e216a32340f3436b264a802c6cb9e6ad55ecfb63cf9878ffc23ae17
+Section: Tweaks
+Homepage: https://github.com/abulhketus-collab/repo
+Description: Premium Action Button HUD: long-press panel with torch, camera, voice memos and screenshot Includes a Home Screen settings app and logs diagnostics to logs.json.
 Author: cocxace <@cocxace>
 Name: Aura
 
@@ -151,6 +185,23 @@ Description: Force 1080p Full HD video recording at 60 FPS on iPhone 5s Camera a
 Author: cocxace <@cocxace>
 Name: Cam60Enabler5s
 
+Package: com.cocxace.cam60enabler5s
+Version: 1.0.6
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 524
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.cam60enabler5s_1.0.6_iphoneos-arm.deb
+Size: 46570
+MD5sum: 5bf2b9fe140c0fedfce78ec64bfb53f0
+SHA1: f077600a70ad03b3dcd6dac71b7a381f90978ea5
+SHA256: 9a5e6ee664072d763fd3b3d1632f44778926b8dc23204de239076f882497404c
+Section: Tweaks
+Homepage: https://github.com/abulhketus-collab/repo
+Description: Force 1080p Full HD video recording at 60 FPS on iPhone 5s Camera app (A7). Overrides CameraUI and AVFoundation frame-rate checks.
+Author: cocxace <@cocxace>
+Name: Cam60Enabler5s
+
 Package: com.cocxace.echo
 Version: 1.2.3
 Architecture: iphoneos-arm
@@ -199,6 +250,23 @@ SHA256: 787c460d1764d237d7a67b98075a540a5d55ba801cfb2ed732c5e845338595f5
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Live carrier text override with CFPreferences and darwin reload for iOS 12
+Author: cocxace <@cocxace>
+Name: Echo
+
+Package: com.cocxace.echo
+Version: 1.2.6
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 468
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.echo_1.2.6_iphoneos-arm.deb
+Size: 23328
+MD5sum: 41336c48382d9aea8f89af617d109a93
+SHA1: 8372c27ccba37da4a014ef78a9c8acc9f28f1e99
+SHA256: f6e6a81b88a4751ba4749949d4f0e5cfa52cbd444783a6e3db569abfbe3632cb
+Section: Tweaks
+Homepage: https://github.com/abulhketus-collab/repo
+Description: Live carrier text override with CFPreferences and darwin reload for iOS 12 Includes a Home Screen settings app and logs diagnostics to logs.json.
 Author: cocxace <@cocxace>
 Name: Echo
 
@@ -282,6 +350,22 @@ Description: Dynamic Island for iOS 12 notchless devices: notifications, chargin
 Author: cocxace <@cocxace>
 Name: Glint
 
+Package: com.cocxace.glint
+Version: 1.2.8
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 616
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.glint_1.2.8_iphoneos-arm.deb
+Size: 75384
+MD5sum: ce7fb6b4b749c8e1d4872870c5e3bf33
+SHA1: c2bacc2b77df06198ce6c32decc2b558d862a11e
+SHA256: 1ce14ad5cd62ce8cb4ba1a4c810645089bc29cdb0cb1fa03cf4dbfbf9d981f3f
+Section: Tweaks
+Description: Dynamic Island for iOS 12 notchless devices: notifications, charging, now-playing with artwork, native countdown timer, customizable glow (any color, rainbow, blink), beat pulse - all with spring animations Includes a Home Screen settings app and logs diagnostics to logs.json.
+Author: cocxace <@cocxace>
+Name: Glint
+
 Package: com.cocxace.lumina
 Version: 1.2.3
 Architecture: iphoneos-arm
@@ -333,6 +417,23 @@ Description: Always-On-Display styled lock screen: dimmed overlay with live cloc
 Author: cocxace <@cocxace>
 Name: Lumina
 
+Package: com.cocxace.lumina
+Version: 1.2.6
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 508
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.lumina_1.2.6_iphoneos-arm.deb
+Size: 36234
+MD5sum: bb26a6acc4b6ca60f15cb161381ee0d5
+SHA1: 96de07c32d0f8c3c4062b8a8ccab4818837b1214
+SHA256: 915915f50ceedf721a94ec0e8ce5309104856b44ce983454f3bce207f56235c3
+Section: Tweaks
+Homepage: https://github.com/abulhketus-collab/repo
+Description: Always-On-Display styled lock screen: dimmed overlay with live clock and date Includes a Home Screen settings app and logs diagnostics to logs.json.
+Author: cocxace <@cocxace>
+Name: Lumina
+
 Package: com.cocxace.volt
 Version: 1.2.3
 Architecture: iphoneos-arm
@@ -381,6 +482,23 @@ SHA256: df75e457dac6fe02418dcda6d710c40e5a1a5d2fe31c4b1142c8b006be9d398a
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Battery percent color by level with configurable thresholds for iOS 12
+Author: cocxace <@cocxace>
+Name: Volt
+
+Package: com.cocxace.volt
+Version: 1.2.6
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 472
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.volt_1.2.6_iphoneos-arm.deb
+Size: 28198
+MD5sum: f412bf8859261fc2e577543335a8c36f
+SHA1: 5a2aa4bf82a41ebdbb12607b6d53e670fc770c70
+SHA256: 15ef855286a81f7b7b5d15df96a6738d4ed6cc9f2159e42ee5cee056ddfc09bc
+Section: Tweaks
+Homepage: https://github.com/abulhketus-collab/repo
+Description: Battery percent color by level with configurable thresholds for iOS 12 Includes a Home Screen settings app and logs diagnostics to logs.json.
 Author: cocxace <@cocxace>
 Name: Volt
 
