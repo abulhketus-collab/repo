@@ -22,6 +22,17 @@
 #define kLuminaAODBrightness 0.20f
 #define kLuminaGestureTag    0xC0CACE1
 
+static char kLuminaGestureAssocKey;
+
+static void LuminaMarkGesture(UIGestureRecognizer *g) {
+    objc_setAssociatedObject(g, &kLuminaGestureAssocKey, @(kLuminaGestureTag), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static BOOL LuminaIsMarkedGesture(UIGestureRecognizer *g) {
+    id v = objc_getAssociatedObject(g, &kLuminaGestureAssocKey);
+    return [v isKindOfClass:[NSNumber class]] && [v integerValue] == kLuminaGestureTag;
+}
+
 #pragma mark - AOD window state
 
 static UIWindow *aodWindow = nil;
@@ -204,7 +215,7 @@ static void LuminaShowAOD(void) {
                                                                         action:@selector(handleDoubleTap:)];
     tap.numberOfTapsRequired = 2;
     tap.numberOfTouchesRequired = 1;
-    tap.tag = kLuminaGestureTag;
+    LuminaMarkGesture(tap);
     [aodWindow addGestureRecognizer:tap];
 
     LuminaUpdateFace();
@@ -280,7 +291,7 @@ static void (*orig_viewWillDisappear)(id self, SEL _cmd, BOOL animated);
 static void LuminaAttachDoubleTap(UIView *view) {
     if (!view) return;
     for (UIGestureRecognizer *g in view.gestureRecognizers) {
-        if (g.tag == kLuminaGestureTag) return;
+        if (LuminaIsMarkedGesture(g)) return;
     }
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:[LuminaTapTarget shared]
                                                                         action:@selector(handleDoubleTap:)];
@@ -288,7 +299,7 @@ static void LuminaAttachDoubleTap(UIView *view) {
     tap.numberOfTouchesRequired = 1;
     tap.cancelsTouchesInView = NO;
     tap.delaysTouchesEnded = NO;
-    tap.tag = kLuminaGestureTag;
+    LuminaMarkGesture(tap);
     [view addGestureRecognizer:tap];
     CocxaceLog(@"Lumina", @"info", @"double_tap_hook", @"gesture attached to lock screen");
 }
