@@ -7,17 +7,17 @@ Architectures: iphoneos-arm
 Components: main
 Description: Official 60 FPS Tweaks Suite for iOS 12.0 - 12.5.8 (iPhone 5s / A7 chip)
 MD5Sum:
- 8cdb0afb1360ce42545ef3880c52a0f9 21640 Packages
- 8f44f1a263c3cca7a827f1a8fee087b7 4729 Packages.gz
- 72f32fc41ab67bed71bdb3bbe275c595 4718 Packages.bz2
- aac700f443e84b7408b9aa406cfd2b9a 4272 Packages.xz
+ c72ad03084fe95cf343e47756dc50258 23135 Packages
+ e2147ad6a2c84be5f306b750d4025777 4948 Packages.gz
+ e36ead5c3ebc9a761cbaadb3da21a596 4927 Packages.bz2
+ fbcd127d85419d8ecdf3c49d270dba69 4464 Packages.xz
 SHA1:
- ce471dfbe7d571d401c52cdb1b291f58e4da5b8c 21640 Packages
- f62ed5896b8fc4f411446f4ab4d2a48f1cd61f6b 4729 Packages.gz
- d54a44d1f57431e5c47cc1765cb52867da214090 4718 Packages.bz2
- e57d2cec56dfcaf667f21afcac517a93e4d11a68 4272 Packages.xz
+ 1916ed7fbf3696eaaee0dacca7b699e529b11971 23135 Packages
+ aa50d25ab44b95fd4d7a1f0b14e7b0b2f87c6354 4948 Packages.gz
+ 701b83299693624ff5f2b180b77cd9c302426295 4927 Packages.bz2
+ 0fc52605cf8db9cfe3a15a9d8cd0b3394e14d4ca 4464 Packages.xz
 SHA256:
- c5227e712a021e2f1849e5964c67667187ca780ab03cabf45cf93a36c56e1d7f 21640 Packages
- f2b1bff819839750526751c2faf94c5deb78bd4fc9b3b1972ec40cfea3eed03d 4729 Packages.gz
- cb6ddf164a5f997c6f16ffd55d7a117766a6b0af60daaceba33fc688ea53169f 4718 Packages.bz2
- 00988b6097b2e216c5df185591959da1fb4c5f65bee10a586fd24836c25fb1b5 4272 Packages.xz
+ 81f8b46eaadd1d2ddf9cfacb186c4116d975cb8f6e2bfc71baba9befee379932 23135 Packages
+ 460ff77a58fd1f54986f7d640ac0ab11a9788dfa79d112a4b8f1f3c8c7528af6 4948 Packages.gz
+ 39691080f40f60104f6a575a3f28c87750de12d77f0ec7979660a8717cb4faca 4927 Packages.bz2
+ 8fb9b9d382b3b0d2478df676fcfde2883d6ccb3877a497b6f77bc5bc7c014efe 4464 Packages.xz
