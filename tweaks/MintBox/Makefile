@@ -44,6 +44,18 @@ MintBox_CFLAGS = -fobjc-arc -fobjc-exceptions -O2 -Wno-deprecated-declarations -
 MintBox_CODESIGN_FLAGS = -S$(CURDIR)/app/entitlements.plist
 MintBox_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png app/catalog.json \
                          app/art_tube95.png \
+                         app/art_deepseek95.png \
+                         app/art_gemini95.png \
+                         app/art_chatgpt95.png \
+                         app/art_claude95.png \
+                         app/art_chrome95.png \
+                         app/art_google95.png \
+                         app/art_perplexity95.png \
+                         app/art_translate95.png \
+                         app/art_maps95.png \
+                         app/art_vk95.png \
+                         app/art_tgweb95.png \
+                         app/art_calc95.png \
                          app/art_aipocket.png \
                          app/art_weather95.png \
                          app/art_wiki95.png \

@@ -833,7 +833,7 @@ static UIFont *MBMono(CGFloat size) {
     [super viewDidLoad];
     self.view.backgroundColor = MBMilkBg();
 
-    _tabKeys = @[ @"all", @"ports", @"games", @"tools" ];
+    _tabKeys = @[ @"all", @"ports", @"games", @"social", @"tools" ];
     _selectedTab = 0;
     _onlyCompatibleIOS = YES; // Default ON: only show guaranteed compatible iOS apps first!
 
@@ -843,7 +843,7 @@ static UIFont *MBMono(CGFloat size) {
     [self refreshAppSyncBanner];
     [self syncRemoteCatalogSilent:YES];
 
-    CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.2.0 opened (localApps=%lu appSync=%d ios=%@)",
+    CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.3.0 opened (localApps=%lu appSync=%d ios=%@)",
                (unsigned long)_allEntries.count,
                (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
                [[UIDevice currentDevice] systemVersion]);
@@ -876,7 +876,7 @@ static UIFont *MBMono(CGFloat size) {
     _logoLabel = [[UILabel alloc] init];
     _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
     _logoLabel.textColor = [UIColor whiteColor];
-    _logoLabel.text = @"✦ MINTBOX '95 v1.2";
+    _logoLabel.text = @"✦ MINTBOX '95 v1.3";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
@@ -935,12 +935,13 @@ static UIFont *MBMono(CGFloat size) {
     [self.view addSubview:_iosFilterBtn];
 
     // Category tabs
-    NSArray<NSString *> *titles = @[ @"ВСЕ", @"ПОРТЫ", @"ИГРЫ", @"УТИЛИТЫ" ];
+    NSArray<NSString *> *titles = @[ @"ВСЕ", @"ИИ/ПОРТЫ", @"ИГРЫ", @"ВЕБ/СОЦ", @"УТИЛИТЫ" ];
     NSMutableArray<MBGlossButton *> *tabs = [NSMutableArray array];
     for (NSUInteger i = 0; i < titles.count; i++) {
         MBGlossButton *b = [[MBGlossButton alloc] initWithTitle:titles[i]];
         b.tag = (NSInteger)i;
-        b.titleLabel.font = [UIFont boldSystemFontOfSize:11.0];
+        b.titleLabel.font = [UIFont boldSystemFontOfSize:9.5];
+        b.contentEdgeInsets = UIEdgeInsetsMake(2, 3, 2, 3);
         b.primaryStyle = (i == 0);
         [b addTarget:self action:@selector(tabTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self.view addSubview:b];

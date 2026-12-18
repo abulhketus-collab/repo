@@ -41,7 +41,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>footerAlignment</key><integer>1</integer>
-			<key>footerText</key><string>MintBox 95 v1.2.0 by @cocxace - White-Mint 90s IPA Store for iOS 10.3.3 - 12.5.8 (AppSync Unified + Direct JB).</string>
+			<key>footerText</key><string>MintBox 95 v1.3.0 by @cocxace - White-Mint 90s IPA Store (260+ Apps, Direct YouTube, DeepSeek, Gemini, Chrome, Google).</string>
 		</dict>
 	</array>
 	<key>title</key><string>MintBox 95</string>

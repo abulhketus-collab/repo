@@ -32,50 +32,77 @@
     UIColor *accent = [self colorFromHex:entry.accentHex fallback:[UIColor colorWithRed:0.14 green:0.68 blue:0.39 alpha:1.0]];
     NSArray *bgColors = @[
         (__bridge id)[UIColor colorWithRed:0.97 green:1.00 blue:0.98 alpha:1.0].CGColor,
-        (__bridge id)[UIColor colorWithRed:0.83 green:0.95 blue:0.87 alpha:1.0].CGColor
+        (__bridge id)[UIColor colorWithRed:0.84 green:0.96 blue:0.89 alpha:1.0].CGColor
     ];
     CGGradientRef bgGrad = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)bgColors, NULL);
     CGContextDrawLinearGradient(ctx, bgGrad, CGPointMake(0, 0), CGPointMake(0, sz.height), 0);
     CGGradientRelease(bgGrad);
 
-    // Dreamy soapy glossy sheen across top half
-    NSArray *sheenColors = @[
-        (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.80].CGColor,
-        (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.05].CGColor
+    // Soft pastel aura glow behind medallion
+    NSArray *aura = @[ (__bridge id)[accent colorWithAlphaComponent:0.30].CGColor,
+                       (__bridge id)[accent colorWithAlphaComponent:0.0].CGColor ];
+    CGGradientRef ag = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)aura, NULL);
+    CGContextDrawRadialGradient(ctx, ag, CGPointMake(64, 52), 8, CGPointMake(64, 52), 56, 0);
+    CGGradientRelease(ag);
+
+    // Glossy 3D soapy medallion circle
+    CGRect medRect = CGRectMake(24, 12, 80, 80);
+    CGContextSaveGState(ctx);
+    [[UIBezierPath bezierPathWithOvalInRect:medRect] addClip];
+    NSArray *medColors = @[
+        (__bridge id)[accent colorWithAlphaComponent:0.88].CGColor,
+        (__bridge id)accent.CGColor
     ];
-    CGGradientRef sheen = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)sheenColors, NULL);
-    CGContextDrawLinearGradient(ctx, sheen, CGPointMake(0, 0), CGPointMake(0, sz.height * 0.52), 0);
-    CGGradientRelease(sheen);
+    CGGradientRef mg = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)medColors, NULL);
+    CGContextDrawLinearGradient(ctx, mg, CGPointMake(24, 12), CGPointMake(104, 92), 0);
+    CGGradientRelease(mg);
+
+    // Bubble top specular highlight inside medallion
+    NSArray *spec = @[ (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.62].CGColor,
+                       (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.04].CGColor ];
+    CGGradientRef sg = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)spec, NULL);
+    CGContextDrawLinearGradient(ctx, sg, CGPointMake(64, 12), CGPointMake(64, 54), 0);
+    CGGradientRelease(sg);
+    CGContextRestoreGState(ctx);
+
+    [[UIColor colorWithWhite:1.0 alpha:0.85] setStroke];
+    UIBezierPath *medBorder = [UIBezierPath bezierPathWithOvalInRect:medRect];
+    medBorder.lineWidth = 2.5;
+    [medBorder stroke];
     CGColorSpaceRelease(cs);
 
-    // Soft retro pastel mint border
-    [[accent colorWithAlphaComponent:0.55] setStroke];
-    CGContextSetLineWidth(ctx, 4.0);
-    CGContextStrokeRect(ctx, CGRectMake(4, 4, sz.width - 8, sz.height - 8));
-
+    // Build crisp 2-letter monogram from words (e.g. "Google Chrome" -> "GC", "Minecraft" -> "MI")
     NSString *letters = @"MB";
-    if (entry.name.length >= 2) letters = [[entry.name substringToIndex:2] uppercaseString];
-    else if (entry.name.length == 1) letters = [entry.name uppercaseString];
+    NSArray<NSString *> *words = [[entry.name ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] componentsSeparatedByString:@" "];
+    NSMutableArray<NSString *> *nonEmpty = [NSMutableArray array];
+    for (NSString *w in words) { if (w.length > 0) [nonEmpty addObject:w]; }
+    if (nonEmpty.count >= 2) {
+        letters = [[NSString stringWithFormat:@"%@%@", [nonEmpty[0] substringToIndex:1], [nonEmpty[1] substringToIndex:1]] uppercaseString];
+    } else if (entry.name.length >= 2) {
+        letters = [[entry.name substringToIndex:2] uppercaseString];
+    } else if (entry.name.length == 1) {
+        letters = [entry.name uppercaseString];
+    }
 
     NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
     ps.alignment = NSTextAlignmentCenter;
     NSDictionary *attrs = @{
-        NSFontAttributeName : [UIFont boldSystemFontOfSize:44.0],
-        NSForegroundColorAttributeName : accent,
-        NSParagraphStyleAttributeName : ps
-    };
-    [letters drawInRect:CGRectMake(0, 26, sz.width, 54) withAttributes:attrs];
-
-    // Soft emerald pill tag at bottom
-    [accent setFill];
-    UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(14, 92, sz.width - 28, 24) cornerRadius:12];
-    [pill fill];
-    NSDictionary *subAttrs = @{
-        NSFontAttributeName : [UIFont boldSystemFontOfSize:11.5],
+        NSFontAttributeName : [UIFont boldSystemFontOfSize:34.0],
         NSForegroundColorAttributeName : [UIColor whiteColor],
         NSParagraphStyleAttributeName : ps
     };
-    [(entry.categoryBadge ?: @"IPA") drawInRect:CGRectMake(14, 97, sz.width - 28, 16) withAttributes:subAttrs];
+    [letters drawInRect:CGRectMake(24, 31, 80, 44) withAttributes:attrs];
+
+    // Soft emerald/accent pill tag at bottom
+    [accent setFill];
+    UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(14, 96, sz.width - 28, 22) cornerRadius:11];
+    [pill fill];
+    NSDictionary *subAttrs = @{
+        NSFontAttributeName : [UIFont boldSystemFontOfSize:10.5],
+        NSForegroundColorAttributeName : [UIColor whiteColor],
+        NSParagraphStyleAttributeName : ps
+    };
+    [(entry.categoryBadge ?: @"IPA") drawInRect:CGRectMake(14, 100, sz.width - 28, 15) withAttributes:subAttrs];
 
     UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
