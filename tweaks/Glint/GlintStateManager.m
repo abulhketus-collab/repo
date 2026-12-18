@@ -6,6 +6,7 @@
 #import "GlintPowerObserver.h"
 #import "GlintTorchObserver.h"
 #import <os/log.h>
+#import <math.h>
 #import "CocxaceLog.h"
 
 NSString *const GlintStateDidChangeNotification = @"GlintStateDidChangeNotification";
@@ -19,6 +20,36 @@ static const char *kGlintLog = "GlintStateManager";
 // Дедупликация уведомлений: одно и то же приложение не спамит чаще 1 раза в 2 сек
 static NSString *gLastNotifKey = nil;
 static NSTimeInterval gLastNotifAt = 0;
+
+// iOS 10 SBBulletinBannerItem wraps the real BBBulletin in seedBulletin;
+// iOS 12 _presentBulletin: passes the bulletin itself. KVC lookups can throw
+// NSUnknownKeyException on objects that lack the ivar/property, so wrap them.
+static id GlintSMSafeValue(id obj, NSString *key) {
+    if (!obj || !key) return nil;
+    @try {
+        return [obj valueForKey:key];
+    } @catch (NSException *e) {
+        return nil;
+    }
+}
+
+static NSString *GlintSMString(id obj, NSArray<NSString *> *keys) {
+    for (NSString *key in keys) {
+        id v = GlintSMSafeValue(obj, key);
+        if ([v isKindOfClass:[NSString class]] && [(NSString *)v length] > 0) {
+            return (NSString *)v;
+        }
+    }
+    return nil;
+}
+
+static id GlintSMSeedOf(id bulletin) {
+    if (!bulletin) return nil;
+    id seed = GlintSMSafeValue(bulletin, @"seedBulletin");
+    if (!seed) seed = GlintSMSafeValue(bulletin, @"_seedBulletin");
+    if (!seed) seed = GlintSMSafeValue(bulletin, @"bulletin");
+    return seed;
+}
 
 @implementation GlintStateManager {
     NSMutableOrderedSet<GlintState *> *_states;
@@ -97,13 +128,36 @@ static NSTimeInterval gLastNotifAt = 0;
     return arr;
 }
 
++ (NSString *)notificationKeyForBulletin:(id)bulletin {
+    if (!bulletin) return nil;
+    id seed = GlintSMSeedOf(bulletin);
+    NSString *sectionID = GlintSMString(bulletin, @[@"sectionID"]);
+    if (!sectionID) sectionID = GlintSMString(seed, @[@"sectionID"]);
+    if (!sectionID) sectionID = GlintSMString(bulletin, @[@"bulletinID"]);
+    if (!sectionID) sectionID = GlintSMString(seed, @[@"bulletinID"]);
+    if (!sectionID) return nil;
+    return [NSString stringWithFormat:@"notif:%@", sectionID];
+}
+
 - (void)addNotificationBulletin:(id)bulletin {
+    if (!bulletin) return;
     if (![GlintPrefs boolForKey:@"glintShowNotifications" defaultValue:YES]) return;
     @try {
-        NSString *title = [bulletin valueForKey:@"title"];
-        NSString *body = [bulletin valueForKey:@"message"] ?: [bulletin valueForKey:@"body"];
-        NSString *sectionID = [bulletin valueForKey:@"sectionID"];
-        if (!sectionID || sectionID.length == 0) sectionID = [bulletin valueForKey:@"bulletinID"];
+        id seed = GlintSMSeedOf(bulletin);
+        NSString *title = GlintSMString(bulletin, @[@"title"]);
+        if (!title) title = GlintSMString(seed, @[@"title"]);
+        NSString *body = GlintSMString(bulletin, @[@"message", @"body"]);
+        if (!body) body = GlintSMString(seed, @[@"message", @"body"]);
+        NSString *subtitle = GlintSMString(bulletin, @[@"subtitle"]);
+        if (!subtitle) subtitle = GlintSMString(seed, @[@"subtitle"]);
+
+        NSString *sectionID = GlintSMString(bulletin, @[@"sectionID"]);
+        if (!sectionID) sectionID = GlintSMString(seed, @[@"sectionID"]);
+        if (!sectionID) sectionID = GlintSMString(bulletin, @[@"bulletinID"]);
+        if (!sectionID) sectionID = GlintSMString(seed, @[@"bulletinID"]);
+
+        // Not a notification bulletin (stray banner view or unknown object).
+        if (!title.length && !body.length && !subtitle.length && !sectionID.length) return;
 
         // Дедупликация: не показывать одно и то же уведомление от того же приложения чаще раза в 2 секунды
         NSString *dedupKey = [NSString stringWithFormat:@"notif:%@", sectionID ?: @"unknown"];
@@ -114,15 +168,36 @@ static NSTimeInterval gLastNotifAt = 0;
         gLastNotifKey = dedupKey;
         gLastNotifAt = now;
 
+        NSString *displayTitle = title;
+        NSString *displayBody = body.length ? body : subtitle;
+        if (!displayTitle.length) {
+            displayTitle = subtitle.length ? subtitle : @"Notification";
+            displayBody = body;
+        }
+
+        id rawIcon = GlintSMSafeValue(bulletin, @"iconImage");
+        if (![rawIcon isKindOfClass:[UIImage class]]) rawIcon = GlintSMSafeValue(seed, @"iconImage");
+        UIImage *icon = [rawIcon isKindOfClass:[UIImage class]] ? (UIImage *)rawIcon : nil;
+
         GlintState *s = [[GlintState alloc] initWithType:GlintStateNotification
                                                        key:dedupKey
                                                     priority:GlintStateNotification];
-        s.title = title ?: @"Notification";
-        s.subtitle = body;
-        s.bundleID = sectionID;
+        s.title = displayTitle;
+        s.subtitle = displayBody ?: @"";
+        s.bundleID = sectionID ?: @"";
         s.timestamp = now;
-        s.icon = [self iconForBundleID:sectionID];
+        s.icon = icon ?: [self iconForBundleID:sectionID];
         [self addState:s];
+
+        // Auto-expiry: the island must not keep a notification on screen after
+        // the native banner is gone. The timestamp guards against removing a
+        // newer notification that reuses the same section key.
+        NSString *expireKey = [dedupKey copy];
+        NSTimeInterval stamp = now;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [[GlintStateManager sharedManager] expireNotificationWithKey:expireKey timestamp:stamp];
+        });
     } @catch (NSException *e) {
         GlintSMLog(@"parse bulletin failed: %@", e);
     }
@@ -130,6 +205,36 @@ static NSTimeInterval gLastNotifAt = 0;
 
 - (void)removeNotificationWithSectionID:(NSString *)sectionID {
     [self removeStateWithKey:sectionID ? [NSString stringWithFormat:@"notif:%@", sectionID] : @"notif:unknown"];
+}
+
+- (void)removeNotificationForBulletin:(id)bulletin {
+    NSString *key = [GlintStateManager notificationKeyForBulletin:bulletin];
+    if (key.length > 0) {
+        [self removeStateWithKey:key];
+    } else {
+        [self removeStatesOfType:GlintStateNotification];
+    }
+}
+
+- (void)expireNotificationWithKey:(NSString *)key timestamp:(NSTimeInterval)timestamp {
+    if (!key.length) return;
+    __block BOOL removed = NO;
+    dispatch_sync(_queue, ^{
+        NSUInteger idx = [_states indexOfObjectPassingTest:^BOOL(GlintState *s, NSUInteger i, BOOL *stop) {
+            return s.type == GlintStateNotification &&
+                   [s.key isEqualToString:key] &&
+                   fabs(s.timestamp - timestamp) < 0.002;
+        }];
+        if (idx != NSNotFound) {
+            [_states removeObjectAtIndex:idx];
+            removed = YES;
+        }
+    });
+    if (removed) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[GlintWindow sharedWindow] showState:self.topState animated:YES];
+        });
+    }
 }
 
 - (UIImage *)iconForBundleID:(NSString *)bundleID {

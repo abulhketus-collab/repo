@@ -39,9 +39,9 @@
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Reset" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-        // v1.2.9 defaults — must mirror GlintPrefs registerDefaults
+        // v1.2.10 defaults - must mirror GlintPrefs registerDefaults
         NSDictionary<NSString *, id> *defaults = @{
-            @"prefsVersion": @(4),
+            @"prefsVersion": @(5),
             @"enableGlint": @(YES),
             @"glintShowNotifications": @(YES),
             @"glintShowCharging": @(YES),

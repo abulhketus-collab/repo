@@ -146,7 +146,7 @@
 			<key>footerAlignment</key>
 			<integer>1</integer>
 			<key>footerText</key>
-			<string>Lumina 1.2.7 by @cocxace - lock-screen-only AOD, lag-free overlay.</string>
+			<string>Lumina 1.2.8 by @cocxace - lock-screen-only AOD, lag-free overlay.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>

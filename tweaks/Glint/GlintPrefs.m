@@ -4,7 +4,7 @@
 #import "CocxaceLog.h"
 
 #define GLINT_APP_ID CFSTR("com.cocxace.glint")
-#define GLINT_PREFS_VERSION 4
+#define GLINT_PREFS_VERSION 5
 #define GLINT_RELOAD_NOTIFICATION CFSTR("com.cocxace.glint/reload")
 
 #define GlintLog(fmt, ...) \
@@ -30,8 +30,11 @@ static void GlintReloadCallback(CFNotificationCenterRef center, void *observer,
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         s = [[self alloc] init];
-        [self registerDefaults];
+        // Migrate the prefs that already exist BEFORE writing defaults, so a
+        // stale prefsVersion/safetyDisabled from an older build is seen and
+        // repaired instead of being masked by registerDefaults.
         [self migratePrefsIfNeeded];
+        [self registerDefaults];
     });
     return s;
 }
@@ -55,7 +58,6 @@ static void GlintReloadCallback(CFNotificationCenterRef center, void *observer,
 
 + (void)registerDefaults {
     NSDictionary *defs = @{
-        @"prefsVersion": @(GLINT_PREFS_VERSION),
         @"enableGlint": @(YES),
         @"glintShowNotifications": @(YES),
         @"glintShowCharging": @(YES),
@@ -95,10 +97,11 @@ static void GlintReloadCallback(CFNotificationCenterRef center, void *observer,
     CFPreferencesAppSynchronize(GLINT_APP_ID);
 }
 
-// v4: Glint 1.2.9 fixes the iOS 10 window geometry bug. Earlier builds had
-// the island off-screen on iOS 10; older prefs may also carry safetyDisabled=YES
-// written automatically by the old startup exception handler. Migrate once:
-// enable the iOS 10 path and clear the auto-set kill switch.
+// v5: fixes the migration ordering bug from 1.2.9 (defaults were written before
+// the stored version was read, so a stale safetyDisabled=YES survived and the
+// startup hook returned before the island was ever created). Older prefs may
+// also lack glintIOS10Enabled. Migrate once: clear the auto-set kill switch,
+// enable the iOS 10 path and stamp the new version.
 + (void)migratePrefsIfNeeded {
     NSInteger ver = 0;
     CFTypeRef val = CFPreferencesCopyAppValue(CFSTR("prefsVersion"), GLINT_APP_ID);

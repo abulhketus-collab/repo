@@ -31,7 +31,7 @@ static void GlintShowGreeting(void) {
         GlintState *s = [[GlintState alloc] initWithType:GlintStateNotification
                                                         key:@"glint-greeting"
                                                  priority:500];
-        s.title = @"Glint 1.2.9";
+        s.title = @"Glint 1.2.10";
         s.subtitle = @"Dynamic Island active";
         s.persistent = NO;
         s.timestamp = CACurrentMediaTime();
@@ -50,12 +50,14 @@ static void GlintShowGreeting(void) {
 %hook SpringBoard
 - (void)applicationDidFinishLaunching:(id)application {
     %orig;
+    // Force defaults + one-time migration BEFORE any feature checks prefs:
+    // older builds left safetyDisabled=YES behind, which used to return here
+    // before the migration ever ran.
+    @try { [GlintPrefs sharedPrefs]; } @catch (NSException *e) {}
     if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) return;
     if (![GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) return;
-    // v1.2.9: the island geometry is fixed, so iOS 10 support is always on
-    // (no experimental toggle required). Every step is isolated below.
-    // Force defaults + one-time migration before any feature checks prefs.
-    @try { [GlintPrefs sharedPrefs]; } @catch (NSException *e) {}
+    // v1.2.10: island geometry fixed + iOS 10 banner capture; no experimental
+    // toggle required. Every step is isolated below.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         @try {
@@ -81,28 +83,6 @@ static void GlintShowGreeting(void) {
             @try { [GlintTimerModule uninstall]; } @catch (NSException *ignored) {}
         }
     });
-}
-%end
-
-%hook SBBulletinBannerController
-// Уточнить селектор через class-dump iOS 12.4: _presentBulletin:animated: / _presentBannerView:
-- (void)_presentBulletin:(id)bulletin animated:(BOOL)animated {
-    %orig;
-    if (![GlintPrefs boolForKey:@"glintShowNotifications" defaultValue:YES]) return;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [[GlintStateManager sharedManager] addNotificationBulletin:bulletin];
-    });
-}
-// Удалить состояние Glint при закрытии баннера уведомления
-- (void)_dismissBannerView:(id)bannerView {
-    %orig;
-    id bulletin = [bannerView valueForKey:@"bulletin"];
-    if (bulletin) {
-        NSString *sid = [bulletin valueForKey:@"sectionID"];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [[GlintStateManager sharedManager] removeStateWithKey:sid ? [NSString stringWithFormat:@"notif:%@", sid] : @"notif:unknown"];
-        });
-    }
 }
 %end
 
