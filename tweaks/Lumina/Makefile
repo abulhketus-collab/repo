@@ -27,9 +27,9 @@ include $(THEOS_MAKE_PATH)/bundle.mk
 
 # Home-screen settings app
 APPLICATION_NAME = LuminaSettings
-LuminaSettings_FILES = app/SettingsApp.m
-LuminaSettings_FRAMEWORKS = UIKit
-LuminaSettings_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
-LuminaSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png
+LuminaSettings_FILES = app/SettingsApp.m app/CocxaceSettingsController.m
+LuminaSettings_FRAMEWORKS = UIKit AudioToolbox
+LuminaSettings_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
+LuminaSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/application.mk

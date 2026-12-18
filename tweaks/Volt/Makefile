@@ -5,7 +5,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = Volt
 Volt_FILES = Tweak.m CocxaceLog.m VoltPrefs.m
-Volt_FRAMEWORKS = UIKit
+Volt_FRAMEWORKS = UIKit CoreGraphics
 Volt_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
 
 THEOS_PACKAGE_COMPRESSION = gzip
@@ -27,9 +27,9 @@ include $(THEOS_MAKE_PATH)/bundle.mk
 
 # Home-screen settings app
 APPLICATION_NAME = VoltSettings
-VoltSettings_FILES = app/SettingsApp.m
-VoltSettings_FRAMEWORKS = UIKit
-VoltSettings_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
-VoltSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png
+VoltSettings_FILES = app/SettingsApp.m app/CocxaceSettingsController.m
+VoltSettings_FRAMEWORKS = UIKit AudioToolbox
+VoltSettings_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
+VoltSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/application.mk

@@ -34,7 +34,7 @@
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Reset" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-        // v1.0.3 safe defaults - 60fps off, protections on
+        // v1.0.8 safe defaults - 60fps off, protections on, hidden Auto AI on
         NSDictionary<NSString *, id> *defaults = @{
             @"enabled": @(NO),
             @"slowmo": @(NO),
@@ -45,6 +45,7 @@
             @"quality": @(85.0),
             @"thermal": @(YES),
             @"autodis": @(YES),
+            @"aiEnabled": @(YES),
             @"profile": @(-1)
         };
         CFStringRef appID = CFSTR("com.cocxace.cam60enabler5s");

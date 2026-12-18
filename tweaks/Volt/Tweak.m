@@ -1,9 +1,12 @@
-// Volt — battery percent color for iOS 12 (com.cocxace.volt)
-// v1.2.2: CFPreferences instead of plist re-reads, live reload via darwin,
-// division-by-zero guard at 0% / 100%, hex parse via NSScanner.
+// Volt — battery percent color for iOS 10.3.3 - 12.5.8 (com.cocxace.volt)
+// v1.2.7: hooks UIStatusBarBatteryPercentItemView -contentsImage across UIKit
+// (tinting _UILegibilityImageSet.image via CoreGraphics kCGBlendModeSourceIn)
+// plus iOS 12 _UIStatusBarStringView fallback, with live Darwin & battery refresh.
 
 #import <UIKit/UIKit.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import <notify.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <os/log.h>
@@ -11,29 +14,63 @@
 #import "VoltPrefs.h"
 #import "CocxaceLog.h"
 
-#define VoltLog(fmt, ...) \
-    do { if ([VoltPrefs sharedPrefs].debugEnabled) \
-        NSLog(@"[Volt] %@: " fmt, @(__PRETTY_FUNCTION__), ##__VA_ARGS__); } while (0)
+#define VOLT_APP CFSTR("com.cocxace.volt")
 
 #pragma mark - Preferences
 
-static float VoltNumber(NSString *key, float fallback) {
-    CFTypeRef val = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.cocxace.volt"));
-    float result = fallback;
-    if (val && CFGetTypeID(val) == CFNumberGetTypeID()) {
-        CFNumberGetValue((CFNumberRef)val, kCFNumberCGFloatType, &result);
+static BOOL VoltLooseBool(CFStringRef key, BOOL fallback) {
+    @try {
+        CFTypeRef raw = CFPreferencesCopyAppValue(key, VOLT_APP);
+        if (!raw) return fallback;
+        BOOL result = fallback;
+        if (CFGetTypeID(raw) == CFBooleanGetTypeID()) {
+            result = CFBooleanGetValue((CFBooleanRef)raw);
+        } else if (CFGetTypeID(raw) == CFNumberGetTypeID()) {
+            NSInteger v = 0;
+            CFNumberGetValue((CFNumberRef)raw, kCFNumberNSIntegerType, &v);
+            result = (v != 0);
+        } else if (CFGetTypeID(raw) == CFStringGetTypeID()) {
+            result = [(__bridge NSString *)raw boolValue];
+        }
+        CFRelease(raw);
+        return result;
+    } @catch (NSException *e) {
+        return fallback;
     }
-    if (val) CFRelease(val);
+}
+
+static BOOL VoltIsActive(void) {
+    if (VoltLooseBool(CFSTR("safetyDisabled"), NO)) return NO;
+    return VoltLooseBool(CFSTR("enabled"), YES);
+}
+
+static float VoltNumber(NSString *key, float fallback) {
+    CFTypeRef val = CFPreferencesCopyAppValue((__bridge CFStringRef)key, VOLT_APP);
+    float result = fallback;
+    if (val) {
+        if (CFGetTypeID(val) == CFNumberGetTypeID()) {
+            CGFloat tmp = fallback;
+            CFNumberGetValue((CFNumberRef)val, kCFNumberCGFloatType, &tmp);
+            result = (float)tmp;
+        } else if (CFGetTypeID(val) == CFStringGetTypeID()) {
+            result = [(__bridge NSString *)val floatValue];
+        }
+        CFRelease(val);
+    }
     return result;
 }
 
 static NSInteger VoltChoice(NSString *key, NSInteger fallback) {
-    CFTypeRef val = CFPreferencesCopyAppValue((__bridge CFStringRef)key, CFSTR("com.cocxace.volt"));
+    CFTypeRef val = CFPreferencesCopyAppValue((__bridge CFStringRef)key, VOLT_APP);
     NSInteger result = fallback;
-    if (val && CFGetTypeID(val) == CFNumberGetTypeID()) {
-        CFNumberGetValue((CFNumberRef)val, kCFNumberNSIntegerType, &result);
+    if (val) {
+        if (CFGetTypeID(val) == CFNumberGetTypeID()) {
+            CFNumberGetValue((CFNumberRef)val, kCFNumberNSIntegerType, &result);
+        } else if (CFGetTypeID(val) == CFStringGetTypeID()) {
+            result = [(__bridge NSString *)val integerValue];
+        }
+        CFRelease(val);
     }
-    if (val) CFRelease(val);
     return result;
 }
 
@@ -45,15 +82,15 @@ typedef NS_ENUM(NSUInteger, VoltZone) {
 
 static UIColor *VoltColorForChoice(NSInteger choice) {
     switch (choice) {
-        case 1: return [UIColor colorWithRed:1.0 green:0.82 blue:0.1 alpha:1.0];    // Yellow
-        case 2: return [UIColor colorWithRed:1.0 green:0.25 blue:0.25 alpha:1.0];   // Red
-        case 3: return [UIColor colorWithRed:0.16 green:0.72 blue:0.8 alpha:1.0];   // Teal
-        case 4: return [UIColor colorWithRed:1.0 green:0.45 blue:0.1 alpha:1.0];    // Orange
-        case 5: return [UIColor colorWithRed:0.68 green:0.35 blue:0.9 alpha:1.0];   // Purple
-        case 6: return [UIColor colorWithRed:0.2 green:0.55 blue:1.0 alpha:1.0];    // Blue
-        case 7: return [UIColor colorWithRed:1.0 green:0.35 blue:0.7 alpha:1.0];    // Pink
-        case 8: return [UIColor whiteColor];                                       // White
-        case 0: default: return [UIColor colorWithRed:0.2 green:0.85 blue:0.35 alpha:1.0]; // Green
+        case 1: return [UIColor colorWithRed:1.0 green:0.82 blue:0.1 alpha:1.0];
+        case 2: return [UIColor colorWithRed:1.0 green:0.25 blue:0.25 alpha:1.0];
+        case 3: return [UIColor colorWithRed:0.16 green:0.72 blue:0.8 alpha:1.0];
+        case 4: return [UIColor colorWithRed:1.0 green:0.45 blue:0.1 alpha:1.0];
+        case 5: return [UIColor colorWithRed:0.68 green:0.35 blue:0.9 alpha:1.0];
+        case 6: return [UIColor colorWithRed:0.2 green:0.55 blue:1.0 alpha:1.0];
+        case 7: return [UIColor colorWithRed:1.0 green:0.35 blue:0.7 alpha:1.0];
+        case 8: return [UIColor whiteColor];
+        case 0: default: return [UIColor colorWithRed:0.2 green:0.85 blue:0.35 alpha:1.0];
     }
 }
 
@@ -75,7 +112,7 @@ static UIColor *VoltZoneColor(VoltZone zone, UIColor *fallback) {
     NSString *choiceKey = (zone == VoltZoneHigh) ? @"highColorChoice"
                           : (zone == VoltZoneMid) ? @"midColorChoice"
                                                   : @"lowColorChoice";
-    CFTypeRef hexValue = CFPreferencesCopyAppValue((__bridge CFStringRef)hexKey, CFSTR("com.cocxace.volt"));
+    CFTypeRef hexValue = CFPreferencesCopyAppValue((__bridge CFStringRef)hexKey, VOLT_APP);
     NSString *hex = nil;
     if (hexValue) {
         if (CFGetTypeID(hexValue) == CFStringGetTypeID()) {
@@ -93,40 +130,107 @@ static UIColor *VoltZoneColor(VoltZone zone, UIColor *fallback) {
 static float VoltPercent(void) {
     @try {
         UIDevice *device = [UIDevice currentDevice];
-        [device setBatteryMonitoringEnabled:YES];
-        float rawLevel = device.batteryLevel; // 0.0..1.0 or -1 when unknown
-        if (rawLevel < 0.0) return -1.0;
-        return rawLevel * 100.0;
+        if (!device.isBatteryMonitoringEnabled) [device setBatteryMonitoringEnabled:YES];
+        float rawLevel = device.batteryLevel;
+        if (rawLevel < 0.0f) return -1.0f;
+        return rawLevel * 100.0f;
     } @catch (NSException *e) {
-        return -1.0;
+        return -1.0f;
     }
+}
+
+static UIColor *VoltCurrentColor(void) {
+    float level = VoltPercent();
+    if (level < 0.0f) return nil;
+    float highAt = VoltNumber(@"highThreshold", 40.0f);
+    float lowAt = VoltNumber(@"lowThreshold", 20.0f);
+    if (lowAt > highAt) lowAt = highAt;
+
+    if (level > highAt) {
+        return VoltZoneColor(VoltZoneHigh, [UIColor colorWithRed:0.2 green:0.85 blue:0.35 alpha:1.0]);
+    } else if (level > lowAt) {
+        return VoltZoneColor(VoltZoneMid, [UIColor colorWithRed:1.0 green:0.82 blue:0.1 alpha:1.0]);
+    } else {
+        return VoltZoneColor(VoltZoneLow, [UIColor colorWithRed:1.0 green:0.25 blue:0.25 alpha:1.0]);
+    }
+}
+
+static UIImage *VoltTintImage(UIImage *src, UIColor *color) {
+    if (!src || !color || src.size.width <= 0.0 || src.size.height <= 0.0) return src;
+    UIGraphicsBeginImageContextWithOptions(src.size, NO, src.scale);
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    if (!ctx) {
+        UIGraphicsEndImageContext();
+        return src;
+    }
+    CGRect rect = CGRectMake(0.0, 0.0, src.size.width, src.size.height);
+    [src drawInRect:rect];
+    CGContextSetBlendMode(ctx, kCGBlendModeSourceIn);
+    [color setFill];
+    CGContextFillRect(ctx, rect);
+    UIImage *tinted = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return tinted ?: src;
+}
+
+#pragma mark - Live refresh helpers
+
+static void VoltRefreshStatusBarViewsIn(UIView *view) {
+    if (!view) return;
+    Class pctCls = objc_getClass("UIStatusBarBatteryPercentItemView");
+    if (pctCls && [view isKindOfClass:pctCls]) {
+        SEL upd = sel_registerName("updateContentsAndWidth");
+        if ([view respondsToSelector:upd]) {
+            ((void (*)(id, SEL))objc_msgSend)(view, upd);
+        }
+        [view setNeedsDisplay];
+    }
+    for (UIView *sub in view.subviews) {
+        VoltRefreshStatusBarViewsIn(sub);
+    }
+}
+
+static void VoltRefreshStatusBar(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @try {
+            UIApplication *app = [UIApplication sharedApplication];
+            id sbWin = nil;
+            @try { sbWin = [app valueForKey:@"statusBarWindow"]; } @catch (NSException *ignored) {}
+            if ([sbWin isKindOfClass:[UIView class]]) {
+                VoltRefreshStatusBarViewsIn((UIView *)sbWin);
+            }
+            for (UIWindow *w in app.windows) {
+                VoltRefreshStatusBarViewsIn(w);
+            }
+            Class aggCls = objc_getClass("SBStatusBarStateAggregator");
+            if (aggCls && [aggCls respondsToSelector:@selector(sharedInstance)]) {
+                id agg = ((id (*)(id, SEL))objc_msgSend)((id)aggCls, @selector(sharedInstance));
+                SEL batSel = sel_registerName("_updateAllInternalBatteryItems");
+                if (agg && [agg respondsToSelector:batSel]) {
+                    ((void (*)(id, SEL))objc_msgSend)(agg, batSel);
+                }
+            }
+        } @catch (NSException *e) {
+        }
+    });
 }
 
 #pragma mark - Darwin reload
 
-// v1.2.3: preset expansion + reset handling (works from any pref bundle build)
-#define VOLT_APP CFSTR("com.cocxace.volt")
-
 static void VoltWriteDict(NSDictionary *defs) {
     for (NSString *k in defs) {
-        CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFTypeRef)defs[k], VOLT_APP);
+        CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)defs[k], VOLT_APP);
     }
     CFPreferencesAppSynchronize(VOLT_APP);
 }
 
 static void VoltApplyPreset(void) {
     @try {
-        NSInteger preset = -1;
-        CFTypeRef pr = CFPreferencesCopyAppValue(CFSTR("preset"), VOLT_APP);
-        if (pr) {
-            if (CFGetTypeID(pr) == CFNumberGetTypeID())
-                CFNumberGetValue((CFNumberRef)pr, kCFNumberNSIntegerType, &preset);
-            CFRelease(pr);
-        }
-        if (preset == 0) {          // Classic
+        NSInteger preset = VoltChoice(@"preset", -1);
+        if (preset == 0) {
             VoltWriteDict(@{ @"highThreshold": @(40.0), @"lowThreshold": @(20.0),
                              @"highColorChoice": @(0), @"midColorChoice": @(1), @"lowColorChoice": @(2) });
-        } else if (preset == 1) {   // Night Stealth
+        } else if (preset == 1) {
             VoltWriteDict(@{ @"highThreshold": @(40.0), @"lowThreshold": @(20.0),
                              @"highColorChoice": @(8), @"midColorChoice": @(6), @"lowColorChoice": @(2) });
         }
@@ -135,66 +239,77 @@ static void VoltApplyPreset(void) {
 
 static void VoltResetDefaults(void) {
     @try {
-        VoltWriteDict(@{ @"highThreshold": @(40.0), @"lowThreshold": @(20.0),
+        VoltWriteDict(@{ @"enabled": @YES, @"highThreshold": @(40.0), @"lowThreshold": @(20.0),
                          @"highColorChoice": @(0), @"midColorChoice": @(1), @"lowColorChoice": @(2),
-                         @"preset": @(-1), @"voltDebug": @(NO) });
+                         @"preset": @(-1), @"voltDebug": @NO, @"safetyDisabled": @NO });
         CFPreferencesSetAppValue(CFSTR("resetDefaults"), kCFBooleanFalse, VOLT_APP);
         CFPreferencesAppSynchronize(VOLT_APP);
-        NSLog(@"[CocxaceTweak] Volt defaults restored");
     } @catch (NSException *e) {}
 }
 
 static void VoltDarwinCallback(CFNotificationCenterRef center, void *observer,
                                CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     @try {
+        CFPreferencesAppSynchronize(VOLT_APP);
         VoltApplyPreset();
-        CFTypeRef rst = CFPreferencesCopyAppValue(CFSTR("resetDefaults"), VOLT_APP);
-        BOOL doReset = NO;
-        if (rst) {
-            if (CFGetTypeID(rst) == CFBooleanGetTypeID()) doReset = CFBooleanGetValue((CFBooleanRef)rst);
-            CFRelease(rst);
-        }
-        if (doReset) VoltResetDefaults();
+        if (VoltLooseBool(CFSTR("resetDefaults"), NO)) VoltResetDefaults();
     } @catch (NSException *e) {}
+    VoltRefreshStatusBar();
 }
 
-#pragma mark - Hook
+#pragma mark - Hooks
 
-static void (*orig_setCol)(id self, SEL _cmd, UIColor *color);
-static void hook_setCol(id self, SEL _cmd, UIColor *color) {
+// Primary iOS 10-12 hook (iPhone 5s / 6 / 6s legacy UIStatusBar):
+// UIStatusBarBatteryPercentItemView renders percentage text into a _UILegibilityImageSet.
+static id (*orig_contentsImage)(id, SEL);
+static id hook_contentsImage(id self, SEL _cmd) {
+    id imgSet = orig_contentsImage ? orig_contentsImage(self, _cmd) : nil;
+    if (!imgSet || !VoltIsActive()) return imgSet;
     @try {
-        CFTypeRef sf = CFPreferencesCopyAppValue(CFSTR("safetyDisabled"), CFSTR("com.cocxace.volt"));
-        BOOL off = sf && CFGetTypeID(sf) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)sf);
-        if (sf) CFRelease(sf);
-        if (off) return;
-        float level = VoltPercent();
-        if (level >= 0.0) {
-            float highAt = VoltNumber(@"highThreshold", 40.0);
-            float lowAt = VoltNumber(@"lowThreshold", 20.0);
-            if (lowAt > highAt) lowAt = highAt;
-
-            UIColor *finalColor;
-            if (level > highAt) {
-                finalColor = VoltZoneColor(VoltZoneHigh, [UIColor colorWithRed:0.2 green:0.85 blue:0.35 alpha:1.0]);
-            } else if (level > lowAt) {
-                finalColor = VoltZoneColor(VoltZoneMid, [UIColor colorWithRed:1.0 green:0.82 blue:0.1 alpha:1.0]);
+        UIColor *col = VoltCurrentColor();
+        if (!col) return imgSet;
+        UIImage *origImg = nil;
+        if ([imgSet respondsToSelector:@selector(image)]) {
+            origImg = ((id (*)(id, SEL))objc_msgSend)(imgSet, @selector(image));
+        }
+        if ([origImg isKindOfClass:[UIImage class]]) {
+            UIImage *tinted = VoltTintImage(origImg, col);
+            if ([imgSet respondsToSelector:@selector(setImage:)]) {
+                ((void (*)(id, SEL, id))objc_msgSend)(imgSet, @selector(setImage:), tinted);
             } else {
-                finalColor = VoltZoneColor(VoltZoneLow, [UIColor colorWithRed:1.0 green:0.25 blue:0.25 alpha:1.0]);
+                Class legCls = objc_getClass("_UILegibilityImageSet");
+                SEL makeSel = sel_registerName("imageFromImage:withShadowImage:");
+                if (legCls && [legCls respondsToSelector:makeSel]) {
+                    return ((id (*)(id, SEL, id, id))objc_msgSend)((id)legCls, makeSel, tinted, nil);
+                }
             }
-            if (finalColor) color = finalColor;
         }
     } @catch (NSException *e) {
-        NSLog(@"[Tweak Error] Volt battery: %@", e);
-        CocxaceLog(@"Volt", @"error", @"exception", @"%@", e);
     }
-    if (orig_setCol) orig_setCol(self, _cmd, color);
+    return imgSet;
+}
+
+// Secondary iOS 12 modern status bar hook (_UIStatusBarStringView):
+static void (*orig_modernSetTextColor)(id, SEL, UIColor *);
+static void hook_modernSetTextColor(id self, SEL _cmd, UIColor *color) {
+    if (VoltIsActive() && [self isKindOfClass:[UILabel class]]) {
+        @try {
+            NSString *txt = [(UILabel *)self text];
+            if (txt.length >= 2 && [txt hasSuffix:@"%"]) {
+                UIColor *col = VoltCurrentColor();
+                if (col) color = col;
+            }
+        } @catch (NSException *e) {}
+    }
+    if (orig_modernSetTextColor) orig_modernSetTextColor(self, _cmd, color);
 }
 
 __attribute__((constructor)) static void initVolt() {
-    CocxaceLog(@"Volt", @"info", @"launch", @"process=%@", [[NSProcessInfo processInfo] processName]);
+    NSString *proc = [[NSProcessInfo processInfo] processName] ?: @"";
+    if ([proc isEqualToString:@"SpringBoard"] || [proc isEqualToString:@"Preferences"] || [proc isEqualToString:@"VoltSettings"]) {
+        CocxaceLog(@"Volt", @"info", @"launch", @"process=%@", proc);
+    }
     @autoreleasepool {
-        NSLog(@"[CocxaceTweak] Volt 1.2.3 loaded");
-
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
                                         NULL,
                                         VoltDarwinCallback,
@@ -202,25 +317,33 @@ __attribute__((constructor)) static void initVolt() {
                                         NULL,
                                         CFNotificationSuspensionBehaviorDeliverImmediately);
 
-        Class cls = objc_getClass("UIStatusBarBatteryPercentItemView");
-        if (cls) {
-            Method m = class_getInstanceMethod(cls, sel_registerName("setTextColor:"));
+        Class pctCls = objc_getClass("UIStatusBarBatteryPercentItemView");
+        if (pctCls) {
+            Method m = class_getInstanceMethod(pctCls, sel_registerName("contentsImage"));
             if (m) {
-                orig_setCol = (void (*)(id, SEL, UIColor *))method_getImplementation(m);
-                method_setImplementation(m, (IMP)hook_setCol);
-                NSLog(@"[CocxaceTweak] Volt color hook installed");
-            } else {
-                CocxaceLog(@"Volt", @"error", @"nslog", @"[Tweak Error] Volt: setTextColor: not found on this firmware");
+                orig_contentsImage = (id (*)(id, SEL))method_setImplementation(m, (IMP)hook_contentsImage);
             }
-        } else {
-            CocxaceLog(@"Volt", @"error", @"nslog", @"[Tweak Error] Volt: UIStatusBarBatteryPercentItemView not found");
         }
+
+        Class strCls = objc_getClass("_UIStatusBarStringView");
+        if (strCls) {
+            Method m2 = class_getInstanceMethod(strCls, @selector(setTextColor:));
+            if (m2) {
+                orig_modernSetTextColor = (void (*)(id, SEL, UIColor *))method_setImplementation(m2, (IMP)hook_modernSetTextColor);
+            }
+        }
+
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIDeviceBatteryLevelDidChangeNotification
+                                                          object:nil
+                                                           queue:[NSOperationQueue mainQueue]
+                                                      usingBlock:^(NSNotification *note) {
+            VoltRefreshStatusBar();
+        }];
     }
 }
 
-// Деструктор при выгрузке tweak (%c / respring)
 __attribute__((destructor)) static void cleanupVolt(void) {
     @autoreleasepool {
-        NSLog(@"[CocxaceTweak] Volt destructor — cleaning up");
+        NSLog(@"[CocxaceTweak] Volt destructor");
     }
 }

@@ -9,6 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)registerDefaults;
 
 + (BOOL)boolForKey:(NSString *)key defaultValue:(BOOL)def;
++ (NSInteger)integerForKey:(NSString *)key defaultValue:(NSInteger)def;
 + (CGFloat)floatForKey:(NSString *)key defaultValue:(CGFloat)def;
 
 + (void)postReloadNotification;

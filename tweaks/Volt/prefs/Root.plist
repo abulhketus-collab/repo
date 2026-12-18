@@ -13,6 +13,20 @@
 			<string>With the tweak: the battery percent changes color by charge level (green / yellow / red by default). Without it: the stock white percent.</string>
 		</dict>
 		<dict>
+			<key>PostNotification</key>
+			<string>com.cocxace.volt/reload</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.cocxace.volt</string>
+			<key>key</key>
+			<string>enabled</string>
+			<key>label</key>
+			<string>Enabled</string>
+		</dict>
+		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
@@ -284,7 +298,7 @@
 			<key>footerAlignment</key>
 			<integer>1</integer>
 			<key>footerText</key>
-			<string>Volt by @cocxace</string>
+			<string>Volt 1.2.7 by @cocxace</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>

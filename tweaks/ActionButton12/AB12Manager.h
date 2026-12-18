@@ -6,6 +6,7 @@
 @property (nonatomic, assign) BOOL enabled;
 @property (nonatomic, assign) AB12Trigger trigger;
 @property (nonatomic, assign) BOOL showSliders;
+@property (nonatomic, assign) BOOL haptics;
 @property (nonatomic, assign) AB12Action action1;
 @property (nonatomic, assign) AB12Action action2;
 @property (nonatomic, assign) AB12Action action3;
@@ -13,6 +14,7 @@
 
 + (instancetype)sharedManager;
 - (void)loadPreferences;
+- (BOOL)isHUDVisible;
 - (void)toggleHUD;
 - (void)showHUD;
 - (void)hideHUD;

@@ -10,30 +10,58 @@
 - (BOOL)setVolumeTo:(float)volume forCategory:(NSString *)category;
 @end
 
+static UIImage *AB12FallbackGlyph(NSString *symbol) {
+    CGSize sz = CGSizeMake(36.0, 36.0);
+    UIGraphicsBeginImageContextWithOptions(sz, NO, [UIScreen mainScreen].scale);
+    NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
+    ps.alignment = NSTextAlignmentCenter;
+    NSDictionary *attrs = @{
+        NSFontAttributeName: [UIFont boldSystemFontOfSize:22.0],
+        NSForegroundColorAttributeName: [UIColor whiteColor],
+        NSParagraphStyleAttributeName: ps
+    };
+    [symbol drawInRect:CGRectMake(0, 4, sz.width, sz.height - 4) withAttributes:attrs];
+    UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return img;
+}
+
 static UIImage *AB12GetActionIcon(AB12Action action) {
     NSString *name = AB12ActionName(action);
     NSString *bundlePath = [BUNDLE_PATH stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.png", name]];
     if ([[NSFileManager defaultManager] fileExistsAtPath:bundlePath]) {
-        return [UIImage imageWithContentsOfFile:bundlePath];
+        UIImage *img = [UIImage imageWithContentsOfFile:bundlePath];
+        if (img) return img;
     }
     NSString *supportPath = [APP_SUPPORT_PATH stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.png", name]];
     if ([[NSFileManager defaultManager] fileExistsAtPath:supportPath]) {
-        return [UIImage imageWithContentsOfFile:supportPath];
+        UIImage *img = [UIImage imageWithContentsOfFile:supportPath];
+        if (img) return img;
     }
-    return nil;
+    switch (action) {
+        case AB12ActionFlashlight: return AB12FallbackGlyph(@"\U0001F526");
+        case AB12ActionCamera:     return AB12FallbackGlyph(@"\U0001F4F7");
+        case AB12ActionVoiceMemos: return AB12FallbackGlyph(@"\U0001F399");
+        case AB12ActionScreenshot: return AB12FallbackGlyph(@"\U0001F4F8");
+        case AB12ActionWiFi:       return AB12FallbackGlyph(@"W");
+        case AB12ActionBluetooth:  return AB12FallbackGlyph(@"B");
+        default:                   return AB12FallbackGlyph(@"•");
+    }
 }
 
 static UIImage *AB12GetSliderIcon(AB12SliderType type) {
     NSString *name = (type == AB12SliderTypeBrightness) ? @"brightness" : @"volume";
     NSString *bundlePath = [BUNDLE_PATH stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.png", name]];
     if ([[NSFileManager defaultManager] fileExistsAtPath:bundlePath]) {
-        return [UIImage imageWithContentsOfFile:bundlePath];
+        UIImage *img = [UIImage imageWithContentsOfFile:bundlePath];
+        if (img) return img;
     }
     NSString *supportPath = [APP_SUPPORT_PATH stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.png", name]];
     if ([[NSFileManager defaultManager] fileExistsAtPath:supportPath]) {
-        return [UIImage imageWithContentsOfFile:supportPath];
+        UIImage *img = [UIImage imageWithContentsOfFile:supportPath];
+        if (img) return img;
     }
-    return nil;
+    return AB12FallbackGlyph((type == AB12SliderTypeBrightness) ? @"\u2600" : @"\U0001F50A");
 }
 
 @implementation AB12HUDCell
@@ -340,13 +368,16 @@ static UIImage *AB12GetSliderIcon(AB12SliderType type) {
     return shared;
 }
 
+- (BOOL)_canAffectStatusBarAppearance { return NO; }
+
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
-        self.windowLevel = UIWindowLevelAlert + 1000.0;
+        self.screen = [UIScreen mainScreen];
+        self.windowLevel = UIWindowLevelAlert + 100.0;
         self.backgroundColor = [UIColor clearColor];
         self.hidden = YES;
-        
+
         _viewController = [[AB12ViewController alloc] init];
         self.rootViewController = _viewController;
     }
@@ -375,8 +406,7 @@ static UIImage *AB12GetSliderIcon(AB12SliderType type) {
     self.viewController.hudView.alpha = 0.0;
     
     self.hidden = NO;
-    [self makeKeyAndVisible];
-    
+
     // Appearance: scale 0.8 -> 1.0 + alpha 0 -> 1, 0.2s
     [UIView animateWithDuration:0.2
                           delay:0.0

@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
-#import <dlfcn.h>
+#import <CoreFoundation/CoreFoundation.h>
+#import "CocxaceSettingsController.h"
 
 @interface CocxaceSettingsAppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
@@ -7,48 +8,39 @@
 
 @implementation CocxaceSettingsAppDelegate
 
-- (UIViewController *)fallbackControllerWithMessage:(NSString *)message {
-    UIViewController *root = [[UIViewController alloc] init];
-    root.title = @"Volt";
-    root.view.backgroundColor = [UIColor whiteColor];
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(24, 120, 280, 140)];
-    label.text = message;
-    label.numberOfLines = 0;
-    label.textAlignment = NSTextAlignmentCenter;
-    label.textColor = [UIColor darkGrayColor];
-    [root.view addSubview:label];
-    return root;
-}
-
-- (UIViewController *)settingsController {
-    UIViewController *root = nil;
-    @try {
-        // PSListController and friends live in Preferences.
-        dlopen("/System/Library/PrivateFrameworks/Preferences.framework/Preferences", RTLD_NOW);
-        NSBundle *prefBundle = [NSBundle bundleWithPath:@"/Library/PreferenceBundles/Voltprefs.bundle"];
-        if ([prefBundle load]) {
-            Class cls = [prefBundle principalClass];
-            if (!cls) cls = NSClassFromString(@"VoltRootListController");
-            if (cls) {
-                root = [[cls alloc] init];
-                if ([root respondsToSelector:@selector(setBundle:)]) {
-                    [root performSelector:@selector(setBundle:) withObject:prefBundle];
-                }
-                root.title = @"Volt";
-            }
-        }
-    } @catch (NSException *e) {
-        root = nil;
-    }
-    if (!root) {
-        root = [self fallbackControllerWithMessage:@"The Volt settings could not be loaded. Make sure the tweak is installed and respring."];
-    }
-    return root;
-}
-
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     self.window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
-    UIViewController *root = [self settingsController];
+    self.window.backgroundColor = [UIColor whiteColor];
+    NSDictionary *defaults = @{
+            @"enabled": @YES,
+            @"highThreshold": @(40.0),
+            @"lowThreshold": @(20.0),
+            @"highColorChoice": @(0),
+            @"midColorChoice": @(1),
+            @"lowColorChoice": @(2),
+            @"preset": @(-1),
+            @"resetDefaults": @NO,
+            @"voltDebug": @NO,
+            @"safetyDisabled": @NO
+        };
+    CocxacePresetHandler presetHandler = ^(NSInteger preset, NSString *domain) {
+            if (preset == 0) {
+                NSDictionary *m = @{@"highThreshold":@(40),@"lowThreshold":@(20),@"highColorChoice":@(0),@"midColorChoice":@(1),@"lowColorChoice":@(2)};
+                for (NSString *k in m) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)m[k], (__bridge CFStringRef)domain);
+                CFPreferencesAppSynchronize((__bridge CFStringRef)domain);
+            } else if (preset == 1) {
+                NSDictionary *m = @{@"highThreshold":@(40),@"lowThreshold":@(20),@"highColorChoice":@(8),@"midColorChoice":@(6),@"lowColorChoice":@(2)};
+                for (NSString *k in m) CFPreferencesSetAppValue((__bridge CFStringRef)k, (__bridge CFPropertyListRef)m[k], (__bridge CFStringRef)domain);
+                CFPreferencesAppSynchronize((__bridge CFStringRef)domain);
+            }
+        };
+    CocxaceSettingsController *root = [[CocxaceSettingsController alloc] initWithTitle:@"Volt"
+                                                                                domain:@"com.cocxace.volt"
+                                                                            bundlePath:@"/Library/PreferenceBundles/Voltprefs.bundle"
+                                                                    reloadNotification:@"com.cocxace.volt/reload"
+                                                                                 modal:NO
+                                                                         resetDefaults:defaults
+                                                                         presetHandler:presetHandler];
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:root];
     self.window.rootViewController = nav;
     [self.window makeKeyAndVisible];

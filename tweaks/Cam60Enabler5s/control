@@ -1,8 +1,8 @@
 Package: com.cocxace.cam60enabler5s
 Name: Cam60Enabler5s
-Version: 1.0.7
+Version: 1.0.8
 Architecture: iphoneos-arm
-Description: Force 1080p Full HD video recording at 60 FPS on iPhone 5s Camera app (A7). Overrides CameraUI and AVFoundation frame-rate checks. Ships Cam60, a standalone camera app with an iOS 26 style Liquid Glass UI, Photo/Video modes, 1x/2x/3x zoom pills, pinch zoom, self-timer, grid, flash and torch.
+Description: Force 1080p Full HD video recording at 60 FPS on iPhone 5s Camera app (A7). Overrides CameraUI and AVFoundation frame-rate checks. Ships Cam60, a standalone camera app with an iOS 26 style Liquid Glass UI, full 8 MP photos with hidden per-shot Auto AI (adaptive exposure/white balance/style) saved as JPEG ~0.97, iOS 26 rotary zoom dial on long-press (1/3/4.9x/15, 26MM/77MM), Photo/Video modes, zoom pills, pinch + double-tap zoom, self-timer, grid, flash and torch.
 Maintainer: cocxace <@cocxace>
 Author: cocxace <@cocxace>
 Section: Tweaks

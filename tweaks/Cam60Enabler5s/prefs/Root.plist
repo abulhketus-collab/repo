@@ -7,7 +7,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Cam60Enabler5s</string>
-			<key>footerText</key><string>With the tweak: the Camera app exposes 1080p 60 fps recording on iPhone 5s. Without it: stock 1080p 30 fps only. If anything fails, the tweak disables itself and the stock camera keeps working — no Safe Mode.</string>
+			<key>footerText</key><string>With the tweak: the Camera app exposes 1080p 60 fps recording on iPhone 5s. Without it: stock 1080p 30 fps only. If anything fails, the tweak disables itself and the stock camera keeps working - no Safe Mode.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSSwitchCell</string>
@@ -57,7 +57,7 @@
 			<key>defaults</key><string>com.cocxace.cam60enabler5s</string>
 			<key>key</key><string>slowmo</string>
 			<key>label</key><string>Slow-Mo 720p120</string>
-			<key>footerText</key><string>A7 officially sustains 720p at 120 fps — the most realistic slow-motion win on iPhone 5s.</string>
+			<key>footerText</key><string>A7 officially sustains 720p at 120 fps - the most realistic slow-motion win on iPhone 5s.</string>
 			<key>PostNotification</key><string>com.cocxace.cam60enabler5s/reload</string>
 		</dict>
 		<dict>
@@ -65,7 +65,7 @@
 			<key>default</key><false/>
 			<key>defaults</key><string>com.cocxace.cam60enabler5s</string>
 			<key>key</key><string>f4k60</string>
-			<key>label</key><string>4K @ 60 FPS — NOT ON 5s</string>
+			<key>label</key><string>4K @ 60 FPS - NOT ON 5s</string>
 			<key>footerText</key><string>4K60 needs an A9 chip or newer. On iPhone 5s this switch is accepted but safely ignored to protect mediaserverd.</string>
 			<key>PostNotification</key><string>com.cocxace.cam60enabler5s/reload</string>
 		</dict>
@@ -74,7 +74,7 @@
 			<key>default</key><false/>
 			<key>defaults</key><string>com.cocxace.cam60enabler5s</string>
 			<key>key</key><string>proraw</string>
-			<key>label</key><string>ProRAW — NOT ON 5s</string>
+			<key>label</key><string>ProRAW - NOT ON 5s</string>
 			<key>footerText</key><string>ProRAW needs A12 or newer plus a newer iOS API. Safely ignored on iOS 12 / A7.</string>
 			<key>PostNotification</key><string>com.cocxace.cam60enabler5s/reload</string>
 		</dict>
@@ -83,7 +83,7 @@
 			<key>default</key><false/>
 			<key>defaults</key><string>com.cocxace.cam60enabler5s</string>
 			<key>key</key><string>cine</string>
-			<key>label</key><string>Cinematic Mode — NOT ON 5s</string>
+			<key>label</key><string>Cinematic Mode - NOT ON 5s</string>
 			<key>footerText</key><string>Cinematic mode ships with iPhone 13 and newer. Safely ignored here.</string>
 			<key>PostNotification</key><string>com.cocxace.cam60enabler5s/reload</string>
 		</dict>
@@ -118,6 +118,21 @@
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Auto AI (Hidden)</string>
+			<key>footerText</key><string>Cam60 Camera silently enhances every photo: full 8 MP capture (3264x2448), adaptive exposure, white balance and scene style picked per shot, then saved as a full-resolution JPEG at ~0.97 quality. There are no AI controls in the Camera UI - this switch is the only place to turn it off. Works on iOS 10 without CoreML or Vision.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.cocxace.cam60enabler5s</string>
+			<key>key</key><string>aiEnabled</string>
+			<key>label</key><string>Auto AI Photo Enhancement</string>
+			<key>footerText</key><string>On: each shot is analyzed on-device (light, colour cast, contrast, scene) and tuned automatically. Off: full-resolution capture is kept, but no AI correction is applied.</string>
+			<key>PostNotification</key><string>com.cocxace.cam60enabler5s/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Safety</string>
 			<key>footerText</key><string>Both guards are on by default. They are the reason the stock camera never breaks and the phone never enters Safe Mode because of this tweak.</string>
 		</dict>
@@ -136,14 +151,14 @@
 			<key>defaults</key><string>com.cocxace.cam60enabler5s</string>
 			<key>key</key><string>autodis</string>
 			<key>label</key><string>Auto-Disable on Error</string>
-			<key>footerText</key><string>If the camera pipeline rejects the 60 fps config, the tweak switches itself off and writes that to Settings — the stock camera keeps working.</string>
+			<key>footerText</key><string>If the camera pipeline rejects the 60 fps config, the tweak switches itself off and writes that to Settings - the stock camera keeps working.</string>
 			<key>PostNotification</key><string>com.cocxace.cam60enabler5s/reload</string>
 		</dict>
 
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Reset</string>
-			<key>footerText</key><string>Reset restores every option above to the safe v1.0.7 defaults (60 fps off, thermal and auto-disable on).</string>
+			<key>footerText</key><string>Reset restores every option above to the safe v1.0.8 defaults (60 fps off, thermal and auto-disable on, Auto AI on).</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSButtonCell</string>
@@ -158,7 +173,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>footerAlignment</key><integer>1</integer>
-			<key>footerText</key><string>Cam60Enabler5s 1.0.7 by @cocxace — profiles, slow-mo, bitrate control, self-protection, Liquid Glass Cam60 camera.</string>
+			<key>footerText</key><string>Cam60Enabler5s 1.0.8 by @cocxace - 1080p60, profiles, slow-mo, hidden Auto AI (8 MP full-res JPEG 0.97), Liquid Glass Cam60 camera with rotary zoom dial.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>

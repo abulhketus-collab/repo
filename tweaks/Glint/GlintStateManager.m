@@ -11,19 +11,93 @@
 
 NSString *const GlintStateDidChangeNotification = @"GlintStateDidChangeNotification";
 
-static const char *kGlintLog = "GlintStateManager";
-
 #define GlintSMLog(fmt, ...) \
     do { if ([GlintPrefs debugEnabled]) \
         NSLog(@"[GlintSM] %@: " fmt, @(__PRETTY_FUNCTION__), ##__VA_ARGS__); } while(0)
 
-// Дедупликация уведомлений: одно и то же приложение не спамит чаще 1 раза в 2 сек
 static NSString *gLastNotifKey = nil;
 static NSTimeInterval gLastNotifAt = 0;
 
-// iOS 10 SBBulletinBannerItem wraps the real BBBulletin in seedBulletin;
-// iOS 12 _presentBulletin: passes the bulletin itself. KVC lookups can throw
-// NSUnknownKeyException on objects that lack the ivar/property, so wrap them.
+// Vector-drawn icons for iOS 10-12 (SF Symbols do not exist before iOS 13).
+static UIImage *GlintDrawBadgeIcon(NSString *kind, UIColor *bgColor) {
+    CGSize sz = CGSizeMake(44.0, 44.0);
+    UIGraphicsBeginImageContextWithOptions(sz, NO, [UIScreen mainScreen].scale);
+    CGContextRef ctx = UIGraphicsGetCurrentContext();
+    if (!ctx) {
+        UIGraphicsEndImageContext();
+        return nil;
+    }
+
+    UIBezierPath *bg = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, sz.width, sz.height) cornerRadius:11.0];
+    [bgColor setFill];
+    [bg fill];
+
+    [[UIColor whiteColor] setFill];
+    [[UIColor whiteColor] setStroke];
+    CGContextSetLineWidth(ctx, 2.4);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    CGContextSetLineJoin(ctx, kCGLineJoinRound);
+
+    if ([kind isEqualToString:@"bolt"]) {
+        UIBezierPath *p = [UIBezierPath bezierPath];
+        [p moveToPoint:CGPointMake(24.0, 8.0)];
+        [p addLineToPoint:CGPointMake(13.0, 24.0)];
+        [p addLineToPoint:CGPointMake(21.0, 24.0)];
+        [p addLineToPoint:CGPointMake(19.0, 36.0)];
+        [p addLineToPoint:CGPointMake(31.0, 19.0)];
+        [p addLineToPoint:CGPointMake(23.0, 19.0)];
+        [p closePath];
+        [p fill];
+    } else if ([kind isEqualToString:@"torch"]) {
+        // Flashlight beam + body
+        UIBezierPath *body = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(18.0, 20.0, 8.0, 16.0) cornerRadius:2.5];
+        [body fill];
+        UIBezierPath *head = [UIBezierPath bezierPath];
+        [head moveToPoint:CGPointMake(15.0, 14.0)];
+        [head addLineToPoint:CGPointMake(29.0, 14.0)];
+        [head addLineToPoint:CGPointMake(26.0, 20.0)];
+        [head addLineToPoint:CGPointMake(18.0, 20.0)];
+        [head closePath];
+        [head fill];
+        CGContextMoveToPoint(ctx, 22.0, 7.0); CGContextAddLineToPoint(ctx, 22.0, 11.0);
+        CGContextMoveToPoint(ctx, 13.0, 9.0); CGContextAddLineToPoint(ctx, 16.0, 12.0);
+        CGContextMoveToPoint(ctx, 31.0, 9.0); CGContextAddLineToPoint(ctx, 28.0, 12.0);
+        CGContextStrokePath(ctx);
+    } else if ([kind isEqualToString:@"timer"]) {
+        UIBezierPath *circle = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(11.0, 13.0, 22.0, 22.0)];
+        circle.lineWidth = 2.4;
+        [circle stroke];
+        CGContextMoveToPoint(ctx, 18.0, 9.0); CGContextAddLineToPoint(ctx, 26.0, 9.0);
+        CGContextMoveToPoint(ctx, 22.0, 24.0); CGContextAddLineToPoint(ctx, 22.0, 17.5);
+        CGContextMoveToPoint(ctx, 22.0, 24.0); CGContextAddLineToPoint(ctx, 27.5, 24.0);
+        CGContextStrokePath(ctx);
+    } else if ([kind isEqualToString:@"music"]) {
+        UIBezierPath *note = [UIBezierPath bezierPath];
+        [note moveToPoint:CGPointMake(18.0, 29.0)];
+        [note addLineToPoint:CGPointMake(18.0, 14.0)];
+        [note addLineToPoint:CGPointMake(30.0, 11.0)];
+        [note addLineToPoint:CGPointMake(30.0, 26.0)];
+        note.lineWidth = 2.5;
+        [note stroke];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(12.0, 26.0, 7.5, 6.0)] fill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(24.0, 23.0, 7.5, 6.0)] fill];
+    } else {
+        // Notification bell
+        UIBezierPath *bell = [UIBezierPath bezierPath];
+        [bell moveToPoint:CGPointMake(12.0, 29.0)];
+        [bell addLineToPoint:CGPointMake(32.0, 29.0)];
+        [bell addCurveToPoint:CGPointMake(22.0, 11.0) controlPoint1:CGPointMake(29.0, 25.0) controlPoint2:CGPointMake(29.0, 11.0)];
+        [bell addCurveToPoint:CGPointMake(12.0, 29.0) controlPoint1:CGPointMake(15.0, 11.0) controlPoint2:CGPointMake(15.0, 25.0)];
+        [bell closePath];
+        [bell fill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(19.0, 31.0, 6.0, 4.0)] fill];
+    }
+
+    UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return img;
+}
+
 static id GlintSMSafeValue(id obj, NSString *key) {
     if (!obj || !key) return nil;
     @try {
@@ -75,8 +149,10 @@ static id GlintSMSeedOf(id bulletin) {
 
 - (void)setupIfEnabled {
     if (![GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) return;
+    if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) return;
     GlintSMLog(@"setupIfEnabled");
     [[GlintWindow sharedWindow] updatePosition];
+    [[GlintWindow sharedWindow] showState:self.topState animated:NO];
 }
 
 - (void)tearDown {
@@ -156,10 +232,8 @@ static id GlintSMSeedOf(id bulletin) {
         if (!sectionID) sectionID = GlintSMString(bulletin, @[@"bulletinID"]);
         if (!sectionID) sectionID = GlintSMString(seed, @[@"bulletinID"]);
 
-        // Not a notification bulletin (stray banner view or unknown object).
         if (!title.length && !body.length && !subtitle.length && !sectionID.length) return;
 
-        // Дедупликация: не показывать одно и то же уведомление от того же приложения чаще раза в 2 секунды
         NSString *dedupKey = [NSString stringWithFormat:@"notif:%@", sectionID ?: @"unknown"];
         NSTimeInterval now = CACurrentMediaTime();
         if ([dedupKey isEqualToString:gLastNotifKey] && (now - gLastNotifAt) < 2.0) {
@@ -186,12 +260,9 @@ static id GlintSMSeedOf(id bulletin) {
         s.subtitle = displayBody ?: @"";
         s.bundleID = sectionID ?: @"";
         s.timestamp = now;
-        s.icon = icon ?: [self iconForBundleID:sectionID];
+        s.icon = icon ?: [self iconForBundleID:sectionID] ?: GlintDrawBadgeIcon(@"bell", [UIColor colorWithRed:0.20 green:0.52 blue:1.0 alpha:1.0]);
         [self addState:s];
 
-        // Auto-expiry: the island must not keep a notification on screen after
-        // the native banner is gone. The timestamp guards against removing a
-        // newer notification that reuses the same section key.
         NSString *expireKey = [dedupKey copy];
         NSTimeInterval stamp = now;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8.0 * NSEC_PER_SEC)),
@@ -238,7 +309,7 @@ static id GlintSMSeedOf(id bulletin) {
 }
 
 - (UIImage *)iconForBundleID:(NSString *)bundleID {
-    if (!bundleID) return nil;
+    if (!bundleID.length) return nil;
     Class uiImage = NSClassFromString(@"UIImage");
     if ([uiImage respondsToSelector:@selector(_applicationIconImageForBundleIdentifier:scale:)]) {
         UIImage *img = [uiImage performSelector:@selector(_applicationIconImageForBundleIdentifier:scale:)
@@ -250,7 +321,7 @@ static id GlintSMSeedOf(id bulletin) {
 }
 
 - (BOOL)openBundleID:(NSString *)bundleID {
-    if (!bundleID) return NO;
+    if (!bundleID.length) return NO;
     Class ws = NSClassFromString(@"LSApplicationWorkspace");
     if (!ws || ![ws respondsToSelector:@selector(defaultWorkspace)]) return NO;
     id workspace = [ws performSelector:@selector(defaultWorkspace)];
@@ -295,20 +366,19 @@ static id GlintSMSeedOf(id bulletin) {
     id playingValue = info[@"playing"];
     s.isPlaying = playingValue ? [playingValue boolValue] : YES;
     s.timestamp = CACurrentMediaTime();
-    // v1.2.3: album artwork from MediaRemote (works for Safari web audio too),
-    // falling back to the app icon
+
+    UIImage *fallbackMusic = GlintDrawBadgeIcon(@"music", [UIColor colorWithRed:0.95 green:0.22 blue:0.35 alpha:1.0]);
     if ([GlintPrefs boolForKey:@"glintShowArtwork" defaultValue:YES]) {
         UIImage *art = nil;
         id rawArt = info[@"artwork"];
         if ([rawArt isKindOfClass:[UIImage class]]) art = rawArt;
-        s.icon = art ?: [self iconForBundleID:clientBundle];
+        s.icon = art ?: [self iconForBundleID:clientBundle] ?: fallbackMusic;
     } else {
-        s.icon = [self iconForBundleID:clientBundle];
+        s.icon = [self iconForBundleID:clientBundle] ?: fallbackMusic;
     }
     [self addState:s];
 }
 
-// v1.2.3: mirror the native Clock countdown in the island (timer near the clock)
 - (void)updateTimerState {
     if (![GlintPrefs boolForKey:@"glintShowTimer" defaultValue:YES]) {
         [self removeStatesOfType:GlintStateTimer];
@@ -326,8 +396,9 @@ static id GlintSMSeedOf(id bulletin) {
                                                     key:@"timer"
                                                 priority:GlintStateTimer];
     s.title = [NSString stringWithFormat:@"⏱ %@", clock];
-    s.subtitle = @"Countdown running";
+    s.subtitle = @"Timer running";
     s.persistent = YES;
+    s.icon = GlintDrawBadgeIcon(@"timer", [UIColor colorWithRed:1.0 green:0.58 blue:0.08 alpha:1.0]);
     s.timestamp = CACurrentMediaTime();
     [self addState:s];
 }
@@ -337,9 +408,10 @@ static id GlintSMSeedOf(id bulletin) {
     GlintState *s = [[GlintState alloc] initWithType:GlintStateTimer
                                                     key:@"timer-finished"
                                                 priority:GlintStateTimer];
-    s.title = @"⏱ Timer Finished";
+    s.title = @"Timer Finished";
     s.subtitle = @"Time is up";
     s.persistent = NO;
+    s.icon = GlintDrawBadgeIcon(@"timer", [UIColor colorWithRed:1.0 green:0.30 blue:0.20 alpha:1.0]);
     s.timestamp = CACurrentMediaTime();
     [self addState:s];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)),
@@ -362,9 +434,9 @@ static id GlintSMSeedOf(id bulletin) {
                                                  key:@"charging"
                                               priority:GlintStateCharging];
     s.title = @"Charging";
-    s.subtitle = [NSString stringWithFormat:@"%.0f%%", capacity];
+    s.subtitle = (capacity >= 0.f) ? [NSString stringWithFormat:@"%.0f%%", capacity] : @"Connected";
     s.persistent = YES;
-    s.icon = [UIImage imageNamed:@"bolt"];
+    s.icon = GlintDrawBadgeIcon(@"bolt", [UIColor colorWithRed:0.18 green:0.82 blue:0.38 alpha:1.0]);
     [self addState:s];
 }
 
@@ -383,7 +455,7 @@ static id GlintSMSeedOf(id bulletin) {
     s.title = @"Flashlight";
     s.subtitle = @"On";
     s.persistent = YES;
-    s.icon = [UIImage imageNamed:@"flashlight.on"];
+    s.icon = GlintDrawBadgeIcon(@"torch", [UIColor colorWithRed:0.95 green:0.74 blue:0.08 alpha:1.0]);
     [self addState:s];
 }
 

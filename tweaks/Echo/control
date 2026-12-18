@@ -1,8 +1,8 @@
 Package: com.cocxace.echo
 Name: Echo
-Version: 1.2.6
+Version: 1.2.7
 Architecture: iphoneos-arm
-Description: Live carrier text override with CFPreferences and darwin reload for iOS 12 Includes a Home Screen settings app and logs diagnostics to logs.json.
+Description: Custom status bar carrier text for iOS 10.3.3-12.5.8 (replaces carrier name and No SIM) with instant live Darwin reload. Includes native Home Screen settings app and logs.json diagnostics.
 Maintainer: cocxace <@cocxace>
 Author: cocxace <@cocxace>
 Section: Tweaks

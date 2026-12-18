@@ -1,6 +1,7 @@
 #import "GlintTimerModule.h"
 #import "GlintPrefs.h"
 #import "GlintStateManager.h"
+#import <objc/runtime.h>
 #import <os/log.h>
 #import "CocxaceLog.h"
 
@@ -9,19 +10,41 @@ static NSInteger _remaining = -1;
 static BOOL _wasActive = NO;
 static BOOL _finishFired = NO;
 static NSDate *gTimerEndDate = nil;
+static NSDate *gHookedEndDate = nil;
 static NSInteger gMissedReads = 0;
+
+static IMP gOrigSetEndDate = NULL;
 
 #define GlintTLog(fmt, ...) \
     do { if ([GlintPrefs debugEnabled]) \
         NSLog(@"[GlintTimer] %@: " fmt, @(__PRETTY_FUNCTION__), ##__VA_ARGS__); } while (0)
 
+// SpringBoard's SBLockScreenTimerViewController receives -setEndDate: directly
+// whenever the user starts, pauses, or cancels a Clock countdown timer on iOS 10-12.
+static void hook_sbTimerSetEndDate(id self, SEL _cmd, id endDate) {
+    if (gOrigSetEndDate) {
+        ((void (*)(id, SEL, id))gOrigSetEndDate)(self, _cmd, endDate);
+    }
+    @try {
+        if ([endDate isKindOfClass:[NSDate class]]) {
+            gHookedEndDate = [(NSDate *)endDate copy];
+            gTimerEndDate = gHookedEndDate;
+            gMissedReads = 0;
+        } else {
+            gHookedEndDate = nil;
+            gTimerEndDate = nil;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [GlintTimerModule pollTick];
+        });
+    } @catch (NSException *e) {
+    }
+}
+
 #pragma mark - Deep search helpers
 
-// Recursively look for a countdown inside an arbitrary plist structure.
-// mobiletimerd schema is not public, so we search for well-known keys.
 static void TimerDeepSearch(id node, NSString *path, NSDate **endDate, CGFloat *secondsLeft, BOOL *paused) {
     if (!node) return;
-
     @try {
         if ([node isKindOfClass:[NSDictionary class]]) {
             NSDictionary *dict = (NSDictionary *)node;
@@ -29,7 +52,6 @@ static void TimerDeepSearch(id node, NSString *path, NSDate **endDate, CGFloat *
                 NSString *lk = key.lowercaseString;
                 id val = dict[key];
 
-                // Direct remaining-seconds counters
                 if ([val isKindOfClass:[NSNumber class]] &&
                     ([lk containsString:@"secondsremaining"] ||
                      [lk containsString:@"timeleft"] ||
@@ -38,7 +60,6 @@ static void TimerDeepSearch(id node, NSString *path, NSDate **endDate, CGFloat *
                     if (v > 0 && v < 86400.0 && *secondsLeft < 0) *secondsLeft = v;
                 }
 
-                // Target end dates
                 if ([val isKindOfClass:[NSDate class]] &&
                     ([lk containsString:@"enddate"] ||
                      [lk containsString:@"firedate"] ||
@@ -48,7 +69,6 @@ static void TimerDeepSearch(id node, NSString *path, NSDate **endDate, CGFloat *
                     if (delta > 0 && delta < 86400.0 && !*endDate) *endDate = val;
                 }
 
-                // Pause flag
                 if ([val isKindOfClass:[NSNumber class]] &&
                     ([lk isEqualToString:@"paused"] || [lk isEqualToString:@"ispaused"])) {
                     if ([(NSNumber *)val boolValue]) *paused = YES;
@@ -67,37 +87,51 @@ static void TimerDeepSearch(id node, NSString *path, NSDate **endDate, CGFloat *
 }
 
 static NSInteger TimerComputeRemaining(void) {
+    if (gHookedEndDate) {
+        NSTimeInterval delta = [gHookedEndDate timeIntervalSinceNow];
+        if (delta > 0.0 && delta < 86400.0) {
+            return (NSInteger)ceil(delta);
+        }
+        if (delta <= 0.0) {
+            gHookedEndDate = nil;
+            return 0;
+        }
+    }
+
     NSInteger result = -1;
     @try {
+        NSArray *domains = @[@"com.apple.mobiletimerd", @"com.apple.mobiletimer"];
         NSArray *candidateKeys = @[@"timerState", @"timer", @"timers", @"countdown", @"countdownTimer", @"state"];
-        for (NSString *ck in candidateKeys) {
-            CFTypeRef raw = CFPreferencesCopyAppValue((__bridge CFStringRef)ck, CFSTR("com.apple.mobiletimerd"));
-            if (!raw) continue;
-            @autoreleasepool {
-                NSDictionary *dict = nil;
-                if (CFGetTypeID(raw) == CFDictionaryGetTypeID()) {
-                    dict = [(__bridge NSDictionary *)raw copy];
-                } else if (CFGetTypeID(raw) == CFArrayGetTypeID()) {
-                    dict = @{@"__wrapped": (__bridge NSArray *)raw};
-                }
-                if (dict) {
-                    NSDate *endDate = nil;
-                    CGFloat secondsLeft = -1.0;
-                    BOOL paused = NO;
-                    TimerDeepSearch(dict, ck, &endDate, &secondsLeft, &paused);
-                    if (endDate && !paused) {
-                        gTimerEndDate = endDate;
-                        gMissedReads = 0;
-                        CGFloat delta = (CGFloat)[endDate timeIntervalSinceNow];
-                        if (delta > 0 && delta < 86400.0) result = (NSInteger)delta;
-                    } else if (secondsLeft > 0 && !paused) {
-                        gMissedReads = 0;
-                        result = (NSInteger)secondsLeft;
+        for (NSString *dom in domains) {
+            for (NSString *ck in candidateKeys) {
+                CFTypeRef raw = CFPreferencesCopyAppValue((__bridge CFStringRef)ck, (__bridge CFStringRef)dom);
+                if (!raw) continue;
+                @autoreleasepool {
+                    NSDictionary *dict = nil;
+                    if (CFGetTypeID(raw) == CFDictionaryGetTypeID()) {
+                        dict = [(__bridge NSDictionary *)raw copy];
+                    } else if (CFGetTypeID(raw) == CFArrayGetTypeID()) {
+                        dict = @{@"__wrapped": (__bridge NSArray *)raw};
+                    }
+                    if (dict) {
+                        NSDate *endDate = nil;
+                        CGFloat secondsLeft = -1.0;
+                        BOOL paused = NO;
+                        TimerDeepSearch(dict, ck, &endDate, &secondsLeft, &paused);
+                        if (endDate && !paused) {
+                            gTimerEndDate = endDate;
+                            gMissedReads = 0;
+                            CGFloat delta = (CGFloat)[endDate timeIntervalSinceNow];
+                            if (delta > 0 && delta < 86400.0) result = (NSInteger)ceil(delta);
+                        } else if (secondsLeft > 0 && !paused) {
+                            gMissedReads = 0;
+                            result = (NSInteger)ceil(secondsLeft);
+                        }
                     }
                 }
+                CFRelease(raw);
+                if (result > 0) return result;
             }
-            CFRelease(raw);
-            if (result > 0) break;
         }
     } @catch (NSException *e) {
         GlintTLog(@"compute remaining exception: %@", e);
@@ -121,12 +155,10 @@ static void TimerPoll(void) {
 
     NSInteger remaining = TimerComputeRemaining();
 
-    // Drift-free countdown: keep computing from the cached endDate even if
-    // mobiletimerd's plist is temporarily unreadable. Three misses clear it.
     if (remaining < 0 && gTimerEndDate) {
         NSTimeInterval delta = [gTimerEndDate timeIntervalSinceNow];
         if (delta > 0) {
-            remaining = (NSInteger)delta;
+            remaining = (NSInteger)ceil(delta);
         } else {
             remaining = 0;
         }
@@ -143,7 +175,6 @@ static void TimerPoll(void) {
             [[GlintStateManager sharedManager] updateTimerState];
         } else {
             if (_wasActive && !_finishFired) {
-                // Timer just crossed zero — celebrate once
                 _finishFired = YES;
                 [[GlintStateManager sharedManager] timerDidFinish];
             }
@@ -159,6 +190,18 @@ static void TimerPoll(void) {
 @implementation GlintTimerModule
 
 + (void)install {
+    @try {
+        Class tvc = NSClassFromString(@"SBLockScreenTimerViewController");
+        if (tvc && !gOrigSetEndDate) {
+            Method m = class_getInstanceMethod(tvc, @selector(setEndDate:));
+            if (m) {
+                gOrigSetEndDate = method_setImplementation(m, (IMP)hook_sbTimerSetEndDate);
+            }
+        }
+    } @catch (NSException *e) {
+        CocxaceLog(@"Glint", @"error", @"timer_hook", @"%@", e);
+    }
+
     if (_pollTimer) return;
     _pollTimer = [NSTimer timerWithTimeInterval:1.0 target:self selector:@selector(pollTick) userInfo:nil repeats:YES];
     [[NSRunLoop mainRunLoop] addTimer:_pollTimer forMode:NSRunLoopCommonModes];
@@ -171,12 +214,20 @@ static void TimerPoll(void) {
 }
 
 + (void)uninstall {
+    if (gOrigSetEndDate) {
+        Class tvc = NSClassFromString(@"SBLockScreenTimerViewController");
+        Method m = tvc ? class_getInstanceMethod(tvc, @selector(setEndDate:)) : NULL;
+        if (m) method_setImplementation(m, gOrigSetEndDate);
+        gOrigSetEndDate = NULL;
+    }
     if (_pollTimer) {
         [_pollTimer invalidate];
         _pollTimer = nil;
     }
     _remaining = -1;
     _wasActive = NO;
+    gHookedEndDate = nil;
+    gTimerEndDate = nil;
 }
 
 + (NSInteger)remainingSeconds {

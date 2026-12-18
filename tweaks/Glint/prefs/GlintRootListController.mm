@@ -11,6 +11,7 @@
 
 - (void)testAudioChimeBell {
     AudioServicesPlaySystemSound(1007);
+    notify_post("com.cocxace.glint/test");
 }
 
 - (NSArray *)specifiers {
@@ -39,10 +40,11 @@
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Reset" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-        // v1.2.10 defaults - must mirror GlintPrefs registerDefaults
+        // v1.3.0 defaults - must mirror GlintPrefs registerDefaults
         NSDictionary<NSString *, id> *defaults = @{
-            @"prefsVersion": @(5),
+            @"prefsVersion": @(6),
             @"enableGlint": @(YES),
+            @"glintAlwaysShowPill": @(YES),
             @"glintShowNotifications": @(YES),
             @"glintShowCharging": @(YES),
             @"glintShowMusic": @(YES),

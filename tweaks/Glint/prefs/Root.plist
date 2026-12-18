@@ -203,6 +203,15 @@
 			<key>label</key><string>Appearance</string>
 		</dict>
 		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.cocxace.glint</string>
+			<key>key</key><string>glintAlwaysShowPill</string>
+			<key>label</key><string>Always Show Idle Pill</string>
+			<key>footerText</key><string>Keep the Dynamic Island pill visible at the top even when idle. Tap the pill to view clock and battery.</string>
+			<key>PostNotification</key><string>com.cocxace.glint/reload</string>
+		</dict>
+		<dict>
 			<key>cell</key><string>PSLinkListCell</string>
 			<key>default</key><string>top</string>
 			<key>defaults</key><string>com.cocxace.glint</string>
@@ -296,7 +305,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Reset</string>
-			<key>footerText</key><string>Reset restores every option on this page to the Glint 1.2.10 defaults.</string>
+			<key>footerText</key><string>Reset restores every option on this page to the Glint 1.3.0 defaults.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSButtonCell</string>
@@ -311,7 +320,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>footerAlignment</key><integer>1</integer>
-			<key>footerText</key><string>Glint 1.2.10 by @cocxace - iOS 10 startup migration fix, native notification banners, timer, artwork, beat pulse, full glow engine.</string>
+			<key>footerText</key><string>Glint 1.3.0 by @cocxace - always-visible Dynamic Island pill, iOS 10-12 notification banners, live Clock timer, flashlight hook, vector icons, glow engine.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>

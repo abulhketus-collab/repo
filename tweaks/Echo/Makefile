@@ -27,9 +27,9 @@ include $(THEOS_MAKE_PATH)/bundle.mk
 
 # Home-screen settings app
 APPLICATION_NAME = EchoSettings
-EchoSettings_FILES = app/SettingsApp.m
-EchoSettings_FRAMEWORKS = UIKit
-EchoSettings_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
-EchoSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png
+EchoSettings_FILES = app/SettingsApp.m app/CocxaceSettingsController.m
+EchoSettings_FRAMEWORKS = UIKit AudioToolbox
+EchoSettings_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
+EchoSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/application.mk

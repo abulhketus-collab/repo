@@ -27,9 +27,9 @@ include $(THEOS_MAKE_PATH)/bundle.mk
 
 # Home-screen settings app
 APPLICATION_NAME = AuraSettings
-AuraSettings_FILES = app/SettingsApp.m
-AuraSettings_FRAMEWORKS = UIKit
-AuraSettings_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
-AuraSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png
+AuraSettings_FILES = app/SettingsApp.m app/CocxaceSettingsController.m
+AuraSettings_FRAMEWORKS = UIKit AudioToolbox
+AuraSettings_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
+AuraSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/application.mk

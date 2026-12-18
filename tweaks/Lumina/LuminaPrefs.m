@@ -6,10 +6,6 @@
 #define LUMINA_APP_ID CFSTR("com.cocxace.lumina")
 #define LUMINA_RELOAD_NOTIFICATION CFSTR("com.cocxace.lumina/reload")
 
-#define LuminaLog(fmt, ...) \
-    do { if ([LuminaPrefs debugEnabled]) \
-        NSLog(@"[Lumina] %@: " fmt, @(__PRETTY_FUNCTION__), ##__VA_ARGS__); } while (0)
-
 @implementation LuminaPrefs {
     BOOL _debugEnabled;
 }
@@ -19,11 +15,7 @@
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         s = [[self alloc] init];
-        CFBooleanRef dbg = CFPreferencesCopyAppValue(CFSTR("luminaDebug"), LUMINA_APP_ID);
-        if (dbg) {
-            s->_debugEnabled = CFBooleanGetValue(dbg);
-            CFRelease(dbg);
-        }
+        s->_debugEnabled = [self boolForKey:@"luminaDebug" defaultValue:NO];
     });
     return s;
 }
@@ -54,16 +46,46 @@
 + (BOOL)boolForKey:(NSString *)key defaultValue:(BOOL)def {
     CFTypeRef val = CFPreferencesCopyAppValue((__bridge CFStringRef)key, LUMINA_APP_ID);
     BOOL result = def;
-    if (val && CFGetTypeID(val) == CFBooleanGetTypeID()) result = CFBooleanGetValue((CFBooleanRef)val);
-    if (val) CFRelease(val);
+    if (val) {
+        if (CFGetTypeID(val) == CFBooleanGetTypeID()) {
+            result = CFBooleanGetValue((CFBooleanRef)val);
+        } else if (CFGetTypeID(val) == CFNumberGetTypeID()) {
+            NSInteger v = 0;
+            CFNumberGetValue((CFNumberRef)val, kCFNumberNSIntegerType, &v);
+            result = (v != 0);
+        } else if (CFGetTypeID(val) == CFStringGetTypeID()) {
+            result = [(__bridge NSString *)val boolValue];
+        }
+        CFRelease(val);
+    }
+    return result;
+}
+
++ (NSInteger)integerForKey:(NSString *)key defaultValue:(NSInteger)def {
+    CFTypeRef val = CFPreferencesCopyAppValue((__bridge CFStringRef)key, LUMINA_APP_ID);
+    NSInteger result = def;
+    if (val) {
+        if (CFGetTypeID(val) == CFNumberGetTypeID()) {
+            CFNumberGetValue((CFNumberRef)val, kCFNumberNSIntegerType, &result);
+        } else if (CFGetTypeID(val) == CFStringGetTypeID()) {
+            result = [(__bridge NSString *)val integerValue];
+        }
+        CFRelease(val);
+    }
     return result;
 }
 
 + (CGFloat)floatForKey:(NSString *)key defaultValue:(CGFloat)def {
     CFTypeRef val = CFPreferencesCopyAppValue((__bridge CFStringRef)key, LUMINA_APP_ID);
     CGFloat result = def;
-    if (val && CFGetTypeID(val) == CFNumberGetTypeID()) CFNumberGetValue((CFNumberRef)val, kCFNumberCGFloatType, &result);
-    if (val) CFRelease(val);
+    if (val) {
+        if (CFGetTypeID(val) == CFNumberGetTypeID()) {
+            CFNumberGetValue((CFNumberRef)val, kCFNumberCGFloatType, &result);
+        } else if (CFGetTypeID(val) == CFStringGetTypeID()) {
+            result = (CGFloat)[(__bridge NSString *)val doubleValue];
+        }
+        CFRelease(val);
+    }
     return result;
 }
 

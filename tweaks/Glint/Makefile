@@ -24,7 +24,7 @@ include $(THEOS_MAKE_PATH)/tweak.mk
 BUNDLE_NAME = GlintPreferences
 GlintPreferences_FILES = prefs/GlintRootListController.mm
 GlintPreferences_INSTALL_PATH = /Library/PreferenceBundles
-GlintPreferences_FRAMEWORKS = UIKit
+GlintPreferences_FRAMEWORKS = UIKit AudioToolbox
 GlintPreferences_PRIVATE_FRAMEWORKS = Preferences
 GlintPreferences_CFLAGS = -fobjc-arc
 
@@ -34,9 +34,9 @@ include $(THEOS_MAKE_PATH)/bundle.mk
 
 # Home-screen settings app
 APPLICATION_NAME = GlintSettings
-GlintSettings_FILES = app/SettingsApp.m
-GlintSettings_FRAMEWORKS = UIKit
-GlintSettings_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
-GlintSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png
+GlintSettings_FILES = app/SettingsApp.m app/CocxaceSettingsController.m
+GlintSettings_FRAMEWORKS = UIKit AudioToolbox
+GlintSettings_CFLAGS = -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
+GlintSettings_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/application.mk
