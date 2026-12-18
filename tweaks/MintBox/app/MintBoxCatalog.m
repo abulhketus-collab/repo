@@ -1,15 +1,26 @@
 #import "MintBoxCatalog.h"
+#import "MintBoxTLS.h"
+#import <UIKit/UIKit.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/message.h>
 #import <time.h>
 
 static NSString * const kMintBoxDefaultCatalogURL = @"https://abulhketus-collab.github.io/repo/store/catalog.json";
-static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache.json";
+static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v2.json";
 
 static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
     id v = d[k];
     if ([v isKindOfClass:[NSString class]] && [(NSString *)v length] > 0) return (NSString *)v;
     return def;
+}
+
+static NSInteger MBVersionWeight(NSString *ver) {
+    if (!ver.length) return 0;
+    NSArray<NSString *> *parts = [ver componentsSeparatedByString:@"."];
+    NSInteger major = (parts.count > 0) ? [parts[0] integerValue] : 0;
+    NSInteger minor = (parts.count > 1) ? [parts[1] integerValue] : 0;
+    NSInteger patch = (parts.count > 2) ? [parts[2] integerValue] : 0;
+    return major * 10000 + minor * 100 + patch;
 }
 
 @implementation MintBoxEntry
@@ -29,23 +40,33 @@ static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
     e.categoryBadge = MBStr(dict, @"categoryBadge", @"APP");
     e.version = MBStr(dict, @"version", @"1.0");
     e.minIOS = MBStr(dict, @"minIOS", @"10.0");
-    e.arch = MBStr(dict, @"arch", @"arm64");
+    e.arch = MBStr(dict, @"arch", @"arm64/armv7");
     e.sizeText = MBStr(dict, @"size", @"? MB");
     e.developer = MBStr(dict, @"developer", @"Open Source");
     e.bundleId = MBStr(dict, @"bundleId", @"");
     e.ipaURL = ipaURL;
     e.iconName = MBStr(dict, @"iconName", @"");
     e.iconURL = MBStr(dict, @"iconURL", @"");
-    e.accentHex = MBStr(dict, @"accentHex", @"#39FF7A");
+    e.accentHex = MBStr(dict, @"accentHex", @"#22B564");
     id portFlag = dict[@"isModernPort"];
     e.isModernPort = [portFlag respondsToSelector:@selector(boolValue)] ? [portFlag boolValue] : NO;
     e.portNote = MBStr(dict, @"portNote", @"");
     return e;
 }
 
+- (BOOL)isCompatibleWithCurrentIOS {
+    return [MintBoxCatalog isMinOSCompatibleWithDevice:self.minIOS];
+}
+
 @end
 
 @implementation MintBoxCatalog
+
++ (BOOL)isMinOSCompatibleWithDevice:(NSString *)minOS {
+    if (!minOS.length) return YES;
+    NSString *devVer = [[UIDevice currentDevice] systemVersion] ?: @"10.3.3";
+    return MBVersionWeight(minOS) <= MBVersionWeight(devVer);
+}
 
 + (BOOL)isAppSyncUnifiedInstalled {
     NSFileManager *fm = [NSFileManager defaultManager];
@@ -74,8 +95,7 @@ static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
                 return ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, checkSel, bundleId);
             }
         }
-    } @catch (NSException *e) {
-    }
+    } @catch (NSException *e) {}
     return NO;
 }
 
@@ -84,9 +104,7 @@ static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
     if (raw) {
         if (CFGetTypeID(raw) == CFStringGetTypeID()) {
             NSString *s = [(__bridge_transfer NSString *)raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-            if ([s hasPrefix:@"http://"] || [s hasPrefix:@"https://"]) {
-                return s;
-            }
+            if ([s hasPrefix:@"http://"] || [s hasPrefix:@"https://"]) return s;
         } else {
             CFRelease(raw);
         }
@@ -102,15 +120,10 @@ static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
 
 + (NSArray<MintBoxEntry *> *)parseCatalogData:(NSData *)data {
     if (!data.length) return @[];
-    NSError *err = nil;
-    id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&err];
-    if (!json || err) return @[];
-    NSArray *items = nil;
-    if ([json isKindOfClass:[NSDictionary class]]) {
-        items = ((NSDictionary *)json)[@"apps"];
-    } else if ([json isKindOfClass:[NSArray class]]) {
-        items = (NSArray *)json;
-    }
+    id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+    if (!json) return @[];
+    NSArray *items = [json isKindOfClass:[NSDictionary class]] ? ((NSDictionary *)json)[@"apps"]
+                   : ([json isKindOfClass:[NSArray class]] ? (NSArray *)json : nil);
     if (![items isKindOfClass:[NSArray class]]) return @[];
     NSMutableArray<MintBoxEntry *> *out = [NSMutableArray arrayWithCapacity:items.count];
     for (id raw in items) {
@@ -121,18 +134,12 @@ static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
 }
 
 + (NSArray<MintBoxEntry *> *)loadLocalCatalog {
-    // Prefer cached remote catalog if valid, otherwise fall back to bundled catalog.json
-    NSData *cached = [NSData dataWithContentsOfFile:[self cachePath]];
-    NSArray<MintBoxEntry *> *parsed = [self parseCatalogData:cached];
-    if (parsed.count > 0) return parsed;
-
+    // Load bundled catalog first, and prefer cached remote only if it has >= bundled count
     NSString *bundledPath = [[NSBundle mainBundle] pathForResource:@"catalog" ofType:@"json"];
-    if (bundledPath.length) {
-        NSData *bundled = [NSData dataWithContentsOfFile:bundledPath];
-        parsed = [self parseCatalogData:bundled];
-        if (parsed.count > 0) return parsed;
-    }
-    return @[];
+    NSArray<MintBoxEntry *> *bundled = bundledPath.length
+        ? [self parseCatalogData:[NSData dataWithContentsOfFile:bundledPath]] : @[];
+    NSArray<MintBoxEntry *> *cached = [self parseCatalogData:[NSData dataWithContentsOfFile:[self cachePath]]];
+    return (cached.count >= bundled.count && cached.count > 0) ? cached : bundled;
 }
 
 + (void)fetchRemoteCatalogWithCompletion:(void (^)(NSArray<MintBoxEntry *> * _Nullable entries, NSString * _Nullable errorMsg))completion {
@@ -147,12 +154,15 @@ static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
     NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
     cfg.timeoutIntervalForRequest = 15.0;
     cfg.timeoutIntervalForResource = 25.0;
-    NSURLSession *session = [NSURLSession sessionWithConfiguration:cfg];
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:cfg
+                                                          delegate:[MintBoxLegacyTLSDelegate shared]
+                                                     delegateQueue:nil];
 
     NSURLSessionDataTask *task = [session dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        [session finishTasksAndInvalidate];
         if (error || !data.length) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (completion) completion(nil, error.localizedDescription ?: @"Нет ответа от сервера");
+                if (completion) completion(nil, error.localizedDescription ?: @"Нет ответа");
             });
             return;
         }
@@ -164,7 +174,7 @@ static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
             });
         } else {
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (completion) completion(nil, @"Пустой или повреждённый catalog.json");
+                if (completion) completion(nil, @"Некорректный catalog.json");
             });
         }
     }];

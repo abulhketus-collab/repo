@@ -4,9 +4,17 @@
 <dict>
 	<key>platform-application</key>
 	<true/>
+	<key>task_for_pid-allow</key>
+	<true/>
 	<key>com.apple.private.security.no-container</key>
 	<true/>
 	<key>com.apple.private.security.no-sandbox</key>
+	<true/>
+	<key>com.apple.private.security.container-required</key>
+	<false/>
+	<key>com.apple.lsapplicationworkspace.rebuildappdatabases</key>
+	<true/>
+	<key>com.apple.private.coreservices.canmaplsdatabase</key>
 	<true/>
 	<key>com.apple.private.mobileinstall.allowedSPI</key>
 	<array>
@@ -16,6 +24,7 @@
 		<string>Lookup</string>
 		<string>Browse</string>
 		<string>Archive</string>
+		<string>RegisterArchive</string>
 	</array>
 	<key>com.apple.springboard.opensensitiveurl</key>
 	<true/>

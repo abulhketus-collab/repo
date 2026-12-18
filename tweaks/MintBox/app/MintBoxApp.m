@@ -1,5 +1,5 @@
-// MintBox '95 — Retro 90s Green IPA Store for Legacy iPhones (iOS 10.3.3 - 12.5.8)
-// Requires AppSync Unified for 1-click unsigned/legacy .ipa installation.
+// MintBox '95 v1.1.0 — Soapy Dreamy White-and-Green 90s IPA Store for iOS 10.3.3 - 12.5.8
+// Designed for legacy iPhones with AppSync Unified (1-click .ipa install).
 // Author: @cocxace
 
 #import <UIKit/UIKit.h>
@@ -11,157 +11,213 @@
 #import "MintBoxArt.h"
 #import "../CocxaceLog.h"
 
-#pragma mark - 90s Phosphor Green Palette & Retro Helpers
+#pragma mark - Soapy White & Mint 90s Palette
 
-static UIColor *MBBgDark(void)      { return [UIColor colorWithRed:0.024 green:0.067 blue:0.039 alpha:1.0]; } // #06110A
-static UIColor *MBPanel(void)       { return [UIColor colorWithRed:0.047 green:0.129 blue:0.078 alpha:1.0]; } // #0C2114
-static UIColor *MBPanelHi(void)     { return [UIColor colorWithRed:0.075 green:0.196 blue:0.118 alpha:1.0]; } // #13321E
-static UIColor *MBGreen(void)       { return [UIColor colorWithRed:0.224 green:1.000 blue:0.478 alpha:1.0]; } // #39FF7A
-static UIColor *MBMintText(void)    { return [UIColor colorWithRed:0.780 green:1.000 blue:0.847 alpha:1.0]; } // #C7FFD8
-static UIColor *MBMutedText(void)   { return [UIColor colorWithRed:0.431 green:0.749 blue:0.533 alpha:1.0]; } // #6EBF88
-static UIColor *MBAmber(void)       { return [UIColor colorWithRed:1.000 green:0.820 blue:0.278 alpha:1.0]; } // #FFD147
-static UIColor *MBDanger(void)      { return [UIColor colorWithRed:1.000 green:0.360 blue:0.360 alpha:1.0]; }
-static UIColor *MBBorderDark(void)  { return [UIColor colorWithRed:0.012 green:0.035 blue:0.020 alpha:1.0]; }
+static UIColor *MBMilkBg(void)      { return [UIColor colorWithRed:0.945 green:0.988 blue:0.960 alpha:1.0]; } // #F1FCF5
+static UIColor *MBCardWhite(void)   { return [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:0.86]; }
+static UIColor *MBGreenMain(void)   { return [UIColor colorWithRed:0.125 green:0.675 blue:0.380 alpha:1.0]; } // #20AC61
+static UIColor *MBGreenBright(void) { return [UIColor colorWithRed:0.255 green:0.820 blue:0.490 alpha:1.0]; } // #41D17D
+static UIColor *MBGreenDeep(void)   { return [UIColor colorWithRed:0.067 green:0.376 blue:0.204 alpha:1.0]; } // #116034
+static UIColor *MBTextDark(void)    { return [UIColor colorWithRed:0.063 green:0.259 blue:0.145 alpha:1.0]; } // #104225
+static UIColor *MBTextSoft(void)    { return [UIColor colorWithRed:0.275 green:0.510 blue:0.373 alpha:1.0]; } // #46825F
+static UIColor *MBMintBorder(void)  { return [UIColor colorWithRed:0.600 green:0.875 blue:0.706 alpha:0.95]; } // #99DFB4
+static UIColor *MBMintSoftBg(void)  { return [UIColor colorWithRed:0.855 green:0.965 blue:0.895 alpha:1.0]; } // #DAF6E4
+static UIColor *MBAmberText(void)   { return [UIColor colorWithRed:0.720 green:0.440 blue:0.040 alpha:1.0]; }
+static UIColor *MBAmberBg(void)     { return [UIColor colorWithRed:1.000 green:0.965 blue:0.855 alpha:0.95]; }
+static UIColor *MBDanger(void)      { return [UIColor colorWithRed:0.860 green:0.240 blue:0.260 alpha:1.0]; }
 
 static UIFont *MBMono(CGFloat size) {
     return [UIFont fontWithName:@"Menlo-Bold" size:size]
-        ?: [UIFont fontWithName:@"CourierNewPS-BoldMT" size:size]
         ?: [UIFont boldSystemFontOfSize:size];
 }
 
-static UIFont *MBMonoReg(CGFloat size) {
-    return [UIFont fontWithName:@"Menlo-Regular" size:size]
-        ?: [UIFont fontWithName:@"CourierNewPSMT" size:size]
-        ?: [UIFont systemFontOfSize:size];
-}
-
-static BOOL MBScanlinesEnabled(void) {
-    CFTypeRef raw = CFPreferencesCopyAppValue(CFSTR("crtScanlines"), CFSTR("com.cocxace.mintbox"));
-    BOOL on = YES;
-    if (raw) {
-        if (CFGetTypeID(raw) == CFBooleanGetTypeID()) on = CFBooleanGetValue((CFBooleanRef)raw);
-        else if (CFGetTypeID(raw) == CFNumberGetTypeID()) {
-            NSInteger n = 0; CFNumberGetValue((CFNumberRef)raw, kCFNumberNSIntegerType, &n); on = (n != 0);
-        }
-        CFRelease(raw);
-    }
-    return on;
-}
-
-// 90s Win95 / CRT chunky beveled container view
-@interface MBRetroBox : UIView
-@property (nonatomic, strong) UIColor *bevelColor;
-@property (nonatomic, assign) BOOL sunken;
+// Dreamy soapy 90s white-and-mint backdrop with soft pastel glowing bokeh clouds + light blur veil
+@interface MBSoapyBackdropView : UIView
 @end
 
-@implementation MBRetroBox
-
-- (instancetype)initWithFrame:(CGRect)frame {
-    self = [super initWithFrame:frame];
-    if (self) {
-        self.backgroundColor = MBPanel();
-        self.bevelColor = MBGreen();
-        self.opaque = YES;
-    }
-    return self;
+@implementation MBSoapyBackdropView {
+    UIImageView *_glowCanvas;
+    UIVisualEffectView *_frostVeil;
 }
 
-- (void)drawRect:(CGRect)rect {
-    CGContextRef ctx = UIGraphicsGetCurrentContext();
-    if (!ctx) return;
-    CGFloat w = rect.size.width;
-    CGFloat h = rect.size.height;
-    UIColor *hi = self.sunken ? MBBorderDark() : [self.bevelColor colorWithAlphaComponent:0.65];
-    UIColor *lo = self.sunken ? [self.bevelColor colorWithAlphaComponent:0.45] : MBBorderDark();
-
-    CGContextSetLineWidth(ctx, 2.0);
-    // Top & Left edge
-    CGContextSetStrokeColorWithColor(ctx, hi.CGColor);
-    CGContextMoveToPoint(ctx, 1, h - 1);
-    CGContextAddLineToPoint(ctx, 1, 1);
-    CGContextAddLineToPoint(ctx, w - 1, 1);
-    CGContextStrokePath(ctx);
-
-    // Bottom & Right edge
-    CGContextSetStrokeColorWithColor(ctx, lo.CGColor);
-    CGContextMoveToPoint(ctx, w - 1, 1);
-    CGContextAddLineToPoint(ctx, w - 1, h - 1);
-    CGContextAddLineToPoint(ctx, 1, h - 1);
-    CGContextStrokePath(ctx);
-}
-
-@end
-
-// Chunky 90s beveled button
-@interface MBRetroButton : UIButton
-@property (nonatomic, strong) UIColor *retroTint;
-@property (nonatomic, assign) BOOL activeStyle;
-@end
-
-@implementation MBRetroButton
-
-- (instancetype)initWithTitle:(NSString *)title {
-    self = [super initWithFrame:CGRectZero];
-    if (self) {
-        _retroTint = MBGreen();
-        self.backgroundColor = MBPanelHi();
-        self.layer.borderWidth = 1.5;
-        self.layer.borderColor = [MBGreen() colorWithAlphaComponent:0.75].CGColor;
-        self.layer.cornerRadius = 2.0;
-        [self setTitle:title forState:UIControlStateNormal];
-        [self setTitleColor:MBMintText() forState:UIControlStateNormal];
-        self.titleLabel.font = MBMono(11.5);
-        self.titleLabel.adjustsFontSizeToFitWidth = YES;
-        self.titleLabel.minimumScaleFactor = 0.72;
-        self.contentEdgeInsets = UIEdgeInsetsMake(4, 8, 4, 8);
-    }
-    return self;
-}
-
-- (void)setActiveStyle:(BOOL)activeStyle {
-    _activeStyle = activeStyle;
-    if (activeStyle) {
-        self.backgroundColor = self.retroTint;
-        [self setTitleColor:MBBgDark() forState:UIControlStateNormal];
-        self.layer.borderColor = MBMintText().CGColor;
-    } else {
-        self.backgroundColor = MBPanelHi();
-        [self setTitleColor:MBMintText() forState:UIControlStateNormal];
-        self.layer.borderColor = [self.retroTint colorWithAlphaComponent:0.65].CGColor;
-    }
-}
-
-- (void)setHighlighted:(BOOL)highlighted {
-    [super setHighlighted:highlighted];
-    self.alpha = highlighted ? 0.72 : 1.0;
-}
-
-@end
-
-// Subtle zero-CPU tiled CRT scanlines overlay
-@interface MBScanlineOverlay : UIView
-@end
-
-@implementation MBScanlineOverlay
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
         self.userInteractionEnabled = NO;
-        self.opaque = NO;
-        UIGraphicsBeginImageContextWithOptions(CGSizeMake(2, 4), NO, 1.0);
-        [[UIColor clearColor] setFill];
-        UIRectFill(CGRectMake(0, 0, 2, 4));
-        [[UIColor colorWithRed:0.0 green:0.0 blue:0.0 alpha:0.13] setFill];
-        UIRectFill(CGRectMake(0, 0, 2, 1));
-        UIImage *tile = UIGraphicsGetImageFromCurrentImageContext();
-        UIGraphicsEndImageContext();
-        self.backgroundColor = tile ? [UIColor colorWithPatternImage:tile] : [UIColor clearColor];
+        _glowCanvas = [[UIImageView alloc] initWithFrame:self.bounds];
+        _glowCanvas.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        _glowCanvas.contentMode = UIViewContentModeScaleToFill;
+        [self addSubview:_glowCanvas];
+
+        // Light frosted "мыльный" glass veil over the pastel mint orbs
+        _frostVeil = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleExtraLight]];
+        _frostVeil.frame = self.bounds;
+        _frostVeil.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        _frostVeil.alpha = 0.52;
+        [self addSubview:_frostVeil];
     }
     return self;
 }
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (_glowCanvas.image == nil && self.bounds.size.width > 10 && self.bounds.size.height > 10) {
+        CGSize sz = CGSizeMake(180, 320);
+        UIGraphicsBeginImageContextWithOptions(sz, YES, 1.0);
+        CGContextRef ctx = UIGraphicsGetCurrentContext();
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+
+        NSArray *bg = @[
+            (__bridge id)[UIColor colorWithRed:0.985 green:1.000 blue:0.992 alpha:1.0].CGColor,
+            (__bridge id)[UIColor colorWithRed:0.900 green:0.978 blue:0.928 alpha:1.0].CGColor,
+            (__bridge id)[UIColor colorWithRed:0.815 green:0.950 blue:0.865 alpha:1.0].CGColor
+        ];
+        CGFloat locs[3] = {0.0, 0.55, 1.0};
+        CGGradientRef g = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)bg, locs);
+        CGContextDrawLinearGradient(ctx, g, CGPointZero, CGPointMake(0, sz.height), 0);
+        CGGradientRelease(g);
+
+        // Soft glowing mint orbs
+        struct { CGFloat x, y, r, a; } orbs[4] = {
+            { 28, 52, 105, 0.42 },
+            { 160, 130, 115, 0.38 },
+            { 40, 240, 120, 0.35 },
+            { 148, 290, 95, 0.40 }
+        };
+        for (int i = 0; i < 4; i++) {
+            NSArray *oc = @[
+                (__bridge id)[UIColor colorWithRed:0.32 green:0.88 blue:0.55 alpha:orbs[i].a].CGColor,
+                (__bridge id)[UIColor colorWithRed:0.32 green:0.88 blue:0.55 alpha:0.0].CGColor
+            ];
+            CGGradientRef og = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)oc, NULL);
+            CGPoint pt = CGPointMake(orbs[i].x, orbs[i].y);
+            CGContextDrawRadialGradient(ctx, og, pt, 4, pt, orbs[i].r, 0);
+            CGGradientRelease(og);
+        }
+        CGColorSpaceRelease(cs);
+        _glowCanvas.image = UIGraphicsGetImageFromCurrentImageContext();
+        UIGraphicsEndImageContext();
+    }
+}
+
 @end
 
-#pragma mark - App Detail Modal ("меню с картинкой приложения и кнопка скачать")
+// Milky frosted 90s glossy white-mint card with soft emerald glow shadow
+@interface MBGlossCard : UIView
+@end
+
+@implementation MBGlossCard {
+    CAGradientLayer *_topSheen;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = MBCardWhite();
+        self.layer.cornerRadius = 14.0;
+        self.layer.borderWidth = 1.25;
+        self.layer.borderColor = MBMintBorder().CGColor;
+        self.layer.shadowColor = MBGreenMain().CGColor;
+        self.layer.shadowOpacity = 0.14f;
+        self.layer.shadowRadius = 7.0f;
+        self.layer.shadowOffset = CGSizeMake(0, 3);
+
+        _topSheen = [CAGradientLayer layer];
+        _topSheen.colors = @[
+            (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.88].CGColor,
+            (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
+        ];
+        _topSheen.cornerRadius = 13.0;
+        [self.layer insertSublayer:_topSheen atIndex:0];
+    }
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _topSheen.frame = CGRectMake(1, 1, self.bounds.size.width - 2, MIN(28.0, self.bounds.size.height * 0.42));
+}
+
+@end
+
+// Soapy glossy 90s candy/mint button (signature white-green glossy pill look)
+@interface MBGlossButton : UIButton
+@property (nonatomic, assign) BOOL primaryStyle;
+@property (nonatomic, strong) UIColor *customTopColor;
+@property (nonatomic, strong) UIColor *customBottomColor;
+@end
+
+@implementation MBGlossButton {
+    CAGradientLayer *_bgGrad;
+    CAGradientLayer *_glossLayer;
+}
+
+- (instancetype)initWithTitle:(NSString *)title {
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        self.layer.cornerRadius = 10.0;
+        self.clipsToBounds = YES;
+        self.layer.borderWidth = 1.2;
+
+        _bgGrad = [CAGradientLayer layer];
+        [self.layer insertSublayer:_bgGrad atIndex:0];
+
+        _glossLayer = [CAGradientLayer layer];
+        _glossLayer.colors = @[
+            (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.62].CGColor,
+            (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.06].CGColor
+        ];
+        [self.layer insertSublayer:_glossLayer atIndex:1];
+
+        [self setTitle:title forState:UIControlStateNormal];
+        self.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
+        self.titleLabel.adjustsFontSizeToFitWidth = YES;
+        self.titleLabel.minimumScaleFactor = 0.72;
+        self.contentEdgeInsets = UIEdgeInsetsMake(4, 8, 4, 8);
+        self.primaryStyle = NO;
+    }
+    return self;
+}
+
+- (void)setPrimaryStyle:(BOOL)primaryStyle {
+    _primaryStyle = primaryStyle;
+    [self updateColors];
+}
+
+- (void)updateColors {
+    if (self.customTopColor && self.customBottomColor) {
+        _bgGrad.colors = @[ (__bridge id)self.customTopColor.CGColor, (__bridge id)self.customBottomColor.CGColor ];
+        self.layer.borderColor = self.customBottomColor.CGColor;
+        [self setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    } else if (self.primaryStyle) {
+        _bgGrad.colors = @[ (__bridge id)MBGreenBright().CGColor, (__bridge id)MBGreenMain().CGColor ];
+        self.layer.borderColor = MBGreenDeep().CGColor;
+        [self setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    } else {
+        _bgGrad.colors = @[
+            (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.95].CGColor,
+            (__bridge id)[UIColor colorWithRed:0.87 green:0.97 blue:0.91 alpha:0.95].CGColor
+        ];
+        self.layer.borderColor = MBMintBorder().CGColor;
+        [self setTitleColor:MBGreenDeep() forState:UIControlStateNormal];
+    }
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _bgGrad.frame = self.bounds;
+    _glossLayer.frame = CGRectMake(2, 1, MAX(0, self.bounds.size.width - 4), self.bounds.size.height * 0.48);
+    _glossLayer.cornerRadius = MAX(2, self.layer.cornerRadius - 2);
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    self.alpha = highlighted ? 0.74 : 1.0;
+}
+
+@end
+
+#pragma mark - App Detail Modal
 
 @interface MintBoxDetailController : UIViewController
 @property (nonatomic, strong) MintBoxEntry *entry;
@@ -169,313 +225,355 @@ static BOOL MBScanlinesEnabled(void) {
 @end
 
 @implementation MintBoxDetailController {
+    MBSoapyBackdropView *_backdrop;
+    UIView *_titleBar;
+    CAGradientLayer *_titleGrad;
+    UILabel *_barTitle;
+    MBGlossButton *_closeBtn;
     UIScrollView *_scroll;
     UIImageView *_bannerView;
     UIImageView *_iconView;
     UILabel *_titleLabel;
     UILabel *_devLabel;
     UILabel *_metaLabel;
+    UILabel *_compatPill;
     UILabel *_portBanner;
     UILabel *_appSyncNotice;
     UILabel *_descLabel;
-    MBRetroBox *_progressBox;
-    UILabel *_asciiProgressLabel;
+    MBGlossCard *_progressBox;
+    UIView *_progTrack;
+    UIView *_progFill;
+    UILabel *_progPctLabel;
     UILabel *_terminalLabel;
-    MBRetroButton *_actionButton;
-    MBRetroButton *_shareButton;
+    MBGlossButton *_actionButton;
+    MBGlossButton *_shareButton;
     MintBoxInstaller *_installer;
     NSString *_lastSavedPath;
     BOOL _installed;
+    float _progress;
 }
 
 - (UIStatusBarStyle)preferredStatusBarStyle {
-    return UIStatusBarStyleLightContent;
+    return UIStatusBarStyleDefault;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = MBBgDark();
+    self.view.backgroundColor = MBMilkBg();
     _installer = [[MintBoxInstaller alloc] init];
     _installed = [MintBoxCatalog isAppInstalledWithBundleId:self.entry.bundleId];
+    _progress = 0.0f;
 
-    // Top 90s Win95-style window title bar
-    UIView *titleBar = [[UIView alloc] initWithFrame:CGRectZero];
-    titleBar.tag = 100;
-    titleBar.backgroundColor = MBPanelHi();
-    titleBar.layer.borderWidth = 1.5;
-    titleBar.layer.borderColor = [MBGreen() colorWithAlphaComponent:0.7].CGColor;
-    [self.view addSubview:titleBar];
+    _backdrop = [[MBSoapyBackdropView alloc] initWithFrame:self.view.bounds];
+    _backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:_backdrop];
 
-    UILabel *barTitle = [[UILabel alloc] initWithFrame:CGRectZero];
-    barTitle.tag = 101;
-    barTitle.font = MBMono(12.0);
-    barTitle.textColor = MBGreen();
-    barTitle.text = [NSString stringWithFormat:@"■ %@.IPA", [self.entry.name uppercaseString]];
-    barTitle.lineBreakMode = NSLineBreakByTruncatingTail;
-    [titleBar addSubview:barTitle];
+    // Classic 90s glossy green window title bar
+    _titleBar = [[UIView alloc] initWithFrame:CGRectZero];
+    _titleBar.layer.cornerRadius = 11.0;
+    _titleBar.clipsToBounds = YES;
+    _titleBar.layer.borderWidth = 1.2;
+    _titleBar.layer.borderColor = MBGreenDeep().CGColor;
+    _titleGrad = [CAGradientLayer layer];
+    _titleGrad.colors = @[
+        (__bridge id)MBGreenBright().CGColor,
+        (__bridge id)MBGreenMain().CGColor
+    ];
+    _titleGrad.startPoint = CGPointMake(0, 0.5);
+    _titleGrad.endPoint = CGPointMake(1, 0.5);
+    [_titleBar.layer insertSublayer:_titleGrad atIndex:0];
+    [self.view addSubview:_titleBar];
 
-    MBRetroButton *closeBtn = [[MBRetroButton alloc] initWithTitle:@"X"];
-    closeBtn.tag = 102;
-    closeBtn.retroTint = MBGreen();
-    [closeBtn addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside];
-    [titleBar addSubview:closeBtn];
+    _barTitle = [[UILabel alloc] init];
+    _barTitle.font = [UIFont boldSystemFontOfSize:13.5];
+    _barTitle.textColor = [UIColor whiteColor];
+    _barTitle.text = [NSString stringWithFormat:@"✦  %@.ipa", self.entry.name];
+    _barTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    [_titleBar addSubview:_barTitle];
+
+    _closeBtn = [[MBGlossButton alloc] initWithTitle:@"✕"];
+    _closeBtn.primaryStyle = NO;
+    [_closeBtn addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside];
+    [_titleBar addSubview:_closeBtn];
 
     _scroll = [[UIScrollView alloc] initWithFrame:CGRectZero];
     _scroll.alwaysBounceVertical = YES;
-    _scroll.showsVerticalScrollIndicator = YES;
     [self.view addSubview:_scroll];
 
-    // Hero Banner with App Artwork Picture
-    _bannerView = [[UIImageView alloc] initWithFrame:CGRectZero];
+    // Soapy white-green hero preview banner + large app picture
+    _bannerView = [[UIImageView alloc] init];
     _bannerView.contentMode = UIViewContentModeScaleAspectFill;
     _bannerView.clipsToBounds = YES;
+    _bannerView.layer.cornerRadius = 16.0;
     _bannerView.layer.borderWidth = 1.5;
-    _bannerView.layer.borderColor = [MBGreen() colorWithAlphaComponent:0.65].CGColor;
+    _bannerView.layer.borderColor = MBMintBorder().CGColor;
     [_scroll addSubview:_bannerView];
 
-    _iconView = [[UIImageView alloc] initWithFrame:CGRectZero];
+    _iconView = [[UIImageView alloc] init];
     _iconView.contentMode = UIViewContentModeScaleAspectFill;
     _iconView.clipsToBounds = YES;
-    _iconView.layer.cornerRadius = 14.0;
-    _iconView.layer.borderWidth = 2.0;
-    _iconView.layer.borderColor = MBGreen().CGColor;
-    _iconView.backgroundColor = MBBgDark();
+    _iconView.layer.cornerRadius = 18.0;
+    _iconView.layer.borderWidth = 2.5;
+    _iconView.layer.borderColor = [UIColor whiteColor].CGColor;
+    _iconView.backgroundColor = [UIColor whiteColor];
     [_bannerView addSubview:_iconView];
 
     __weak typeof(self) weakSelf = self;
     UIImage *icon = [MintBoxArt iconForEntry:self.entry completion:^(UIImage *loaded) {
-        MintBoxDetailController *strongSelf = weakSelf;
-        if (!strongSelf) return;
-        strongSelf->_iconView.image = loaded;
-        strongSelf->_bannerView.image = [MintBoxArt bannerForEntry:strongSelf.entry icon:loaded size:strongSelf->_bannerView.bounds.size];
+        MintBoxDetailController *s = weakSelf;
+        if (!s) return;
+        s->_iconView.image = loaded;
+        s->_bannerView.image = [MintBoxArt bannerForEntry:s.entry icon:loaded size:s->_bannerView.bounds.size];
     }];
     _iconView.image = icon;
 
     _titleLabel = [[UILabel alloc] init];
-    _titleLabel.font = MBMono(18.0);
-    _titleLabel.textColor = MBMintText();
+    _titleLabel.font = [UIFont boldSystemFontOfSize:20.0];
+    _titleLabel.textColor = MBTextDark();
     _titleLabel.textAlignment = NSTextAlignmentCenter;
     _titleLabel.numberOfLines = 2;
     _titleLabel.text = self.entry.name;
     [_scroll addSubview:_titleLabel];
 
     _devLabel = [[UILabel alloc] init];
-    _devLabel.font = MBMonoReg(11.0);
-    _devLabel.textColor = MBMutedText();
+    _devLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightMedium];
+    _devLabel.textColor = MBTextSoft();
     _devLabel.textAlignment = NSTextAlignmentCenter;
     _devLabel.text = [NSString stringWithFormat:@"%@  ·  v%@", self.entry.developer, self.entry.version];
     [_scroll addSubview:_devLabel];
 
     _metaLabel = [[UILabel alloc] init];
     _metaLabel.font = MBMono(10.5);
-    _metaLabel.textColor = MBGreen();
+    _metaLabel.textColor = MBGreenDeep();
     _metaLabel.textAlignment = NSTextAlignmentCenter;
     _metaLabel.text = [NSString stringWithFormat:@"[%@]  [iOS %@+]  [%@]  [%@]",
                        self.entry.categoryBadge, self.entry.minIOS, self.entry.arch, self.entry.sizeText];
     [_scroll addSubview:_metaLabel];
 
+    BOOL compat = [self.entry isCompatibleWithCurrentIOS];
+    NSString *devIOS = [[UIDevice currentDevice] systemVersion] ?: @"10.3.3";
+    _compatPill = [[UILabel alloc] init];
+    _compatPill.font = [UIFont boldSystemFontOfSize:11.0];
+    _compatPill.textAlignment = NSTextAlignmentCenter;
+    _compatPill.layer.cornerRadius = 9.0;
+    _compatPill.clipsToBounds = YES;
+    _compatPill.layer.borderWidth = 1.0;
+    if (compat) {
+        _compatPill.backgroundColor = MBMintSoftBg();
+        _compatPill.textColor = MBGreenDeep();
+        _compatPill.layer.borderColor = MBMintBorder().CGColor;
+        _compatPill.text = [NSString stringWithFormat:@" ✓ Совместимо с вашим iOS %@ ", devIOS];
+    } else {
+        _compatPill.backgroundColor = MBAmberBg();
+        _compatPill.textColor = MBAmberText();
+        _compatPill.layer.borderColor = [UIColor colorWithRed:0.92 green:0.74 blue:0.30 alpha:1.0].CGColor;
+        _compatPill.text = [NSString stringWithFormat:@" ⚠ Требуется iOS %@+ (у вас iOS %@) ", self.entry.minIOS, devIOS];
+    }
+    [_scroll addSubview:_compatPill];
+
     _portBanner = [[UILabel alloc] init];
-    _portBanner.font = MBMono(10.5);
-    _portBanner.textColor = MBBgDark();
-    _portBanner.backgroundColor = MBGreen();
+    _portBanner.font = [UIFont boldSystemFontOfSize:11.0];
+    _portBanner.textColor = [UIColor whiteColor];
+    _portBanner.backgroundColor = MBGreenMain();
     _portBanner.textAlignment = NSTextAlignmentCenter;
     _portBanner.numberOfLines = 0;
-    _portBanner.layer.cornerRadius = 2.0;
+    _portBanner.layer.cornerRadius = 9.0;
     _portBanner.clipsToBounds = YES;
     if (self.entry.isModernPort) {
         _portBanner.text = self.entry.portNote.length
-            ? [NSString stringWithFormat:@" ★ ПОРТ ДЛЯ СТАРЫХ iPHONE: %@ ", self.entry.portNote]
-            : @" ★ ПОРТ СОВРЕМЕННОГО ПРИЛОЖЕНИЯ НА СТАРЫЙ iPHONE ";
+            ? [NSString stringWithFormat:@" ★ ПОРТ ДЛЯ СТАРОГО iPHONE: %@ ", self.entry.portNote]
+            : @" ★ ПОРТ НОВОГО ПРИЛОЖЕНИЯ НА iOS 10.3.3 ";
     }
     _portBanner.hidden = !self.entry.isModernPort;
     [_scroll addSubview:_portBanner];
 
     BOOL hasAppSync = [MintBoxCatalog isAppSyncUnifiedInstalled];
     _appSyncNotice = [[UILabel alloc] init];
-    _appSyncNotice.font = MBMono(10.5);
-    _appSyncNotice.textColor = hasAppSync ? MBGreen() : MBAmber();
-    _appSyncNotice.backgroundColor = MBPanel();
-    _appSyncNotice.layer.borderWidth = 1.0;
-    _appSyncNotice.layer.borderColor = (hasAppSync ? MBGreen() : MBAmber()).CGColor;
+    _appSyncNotice.font = [UIFont boldSystemFontOfSize:11.0];
     _appSyncNotice.textAlignment = NSTextAlignmentCenter;
     _appSyncNotice.numberOfLines = 0;
-    _appSyncNotice.text = hasAppSync
-        ? @" ● AppSync Unified найден — 1-клик установка активна "
-        : @" ▲ ТОЛЬКО ДЛЯ APPSYNC UNIFIED!\nУстановите твик AppSync Unified в Cydia/Sileo для установки .ipa ";
+    _appSyncNotice.layer.cornerRadius = 10.0;
+    _appSyncNotice.clipsToBounds = YES;
+    _appSyncNotice.layer.borderWidth = 1.0;
+    if (hasAppSync) {
+        _appSyncNotice.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.86];
+        _appSyncNotice.textColor = MBGreenDeep();
+        _appSyncNotice.layer.borderColor = MBMintBorder().CGColor;
+        _appSyncNotice.text = @" ● AppSync Unified найден — установка .ipa в 1 клик готова ";
+    } else {
+        _appSyncNotice.backgroundColor = MBAmberBg();
+        _appSyncNotice.textColor = MBAmberText();
+        _appSyncNotice.layer.borderColor = [UIColor colorWithRed:0.92 green:0.74 blue:0.30 alpha:1.0].CGColor;
+        _appSyncNotice.text = @" ▲ Только для устройств с твиком AppSync Unified!\nУстановите AppSync Unified из Cydia/Sileo (cydia.akemi.ai) ";
+    }
     [_scroll addSubview:_appSyncNotice];
 
     _descLabel = [[UILabel alloc] init];
     _descLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightRegular];
-    _descLabel.textColor = MBMintText();
+    _descLabel.textColor = MBTextDark();
     _descLabel.numberOfLines = 0;
     _descLabel.text = self.entry.summary;
     [_scroll addSubview:_descLabel];
 
-    // Terminal progress box
-    _progressBox = [[MBRetroBox alloc] initWithFrame:CGRectZero];
-    _progressBox.sunken = YES;
-    _progressBox.backgroundColor = [UIColor colorWithRed:0.015 green:0.045 blue:0.025 alpha:1.0];
+    // Glossy progress card
+    _progressBox = [[MBGlossCard alloc] initWithFrame:CGRectZero];
     [_scroll addSubview:_progressBox];
 
-    _asciiProgressLabel = [[UILabel alloc] init];
-    _asciiProgressLabel.font = MBMono(11.0);
-    _asciiProgressLabel.textColor = MBGreen();
-    _asciiProgressLabel.textAlignment = NSTextAlignmentCenter;
-    _asciiProgressLabel.text = @"[░░░░░░░░░░░░░░░░] 0%";
-    [_progressBox addSubview:_asciiProgressLabel];
+    _progTrack = [[UIView alloc] init];
+    _progTrack.backgroundColor = MBMintSoftBg();
+    _progTrack.layer.cornerRadius = 6.0;
+    _progTrack.layer.borderWidth = 1.0;
+    _progTrack.layer.borderColor = MBMintBorder().CGColor;
+    _progTrack.clipsToBounds = YES;
+    [_progressBox addSubview:_progTrack];
+
+    _progFill = [[UIView alloc] init];
+    _progFill.backgroundColor = MBGreenMain();
+    _progFill.layer.cornerRadius = 5.0;
+    [_progTrack addSubview:_progFill];
+
+    _progPctLabel = [[UILabel alloc] init];
+    _progPctLabel.font = MBMono(10.5);
+    _progPctLabel.textColor = MBGreenDeep();
+    _progPctLabel.textAlignment = NSTextAlignmentRight;
+    _progPctLabel.text = @"0%";
+    [_progressBox addSubview:_progPctLabel];
 
     _terminalLabel = [[UILabel alloc] init];
-    _terminalLabel.font = MBMonoReg(10.5);
-    _terminalLabel.textColor = MBMutedText();
+    _terminalLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
+    _terminalLabel.textColor = MBTextSoft();
     _terminalLabel.numberOfLines = 0;
     _terminalLabel.text = _installed
-        ? @"> ПРИЛОЖЕНИЕ УЖЕ УСТАНОВЛЕНО. НАЖМИТЕ ОТКРЫТЬ ИЛИ ПЕРЕУСТАНОВИТЬ."
-        : @"> ГОТОВ К ЗАГРУЗКЕ В 1 КЛИК (ТРЕБУЕТСЯ APPSYNC UNIFIED).";
+        ? @"Приложение уже установлено. Можно открыть или переустановить."
+        : @"Нажмите кнопку ниже — скачивание и установка пройдут в 1 клик (AppSync Unified).";
     [_progressBox addSubview:_terminalLabel];
 
-    // Primary Download & Install button
-    _actionButton = [[MBRetroButton alloc] initWithTitle:@"▼ СКАЧАТЬ И УСТАНОВИТЬ"];
-    _actionButton.titleLabel.font = MBMono(13.0);
-    _actionButton.activeStyle = YES;
+    _actionButton = [[MBGlossButton alloc] initWithTitle:@"▼ СКАЧАТЬ И УСТАНОВИТЬ (1 КЛИК)"];
+    _actionButton.titleLabel.font = [UIFont boldSystemFontOfSize:14.0];
+    _actionButton.primaryStyle = YES;
     [_actionButton addTarget:self action:@selector(actionTapped) forControlEvents:UIControlEventTouchUpInside];
     [_scroll addSubview:_actionButton];
 
-    // Secondary Share / Filza / Reinstall button
-    _shareButton = [[MBRetroButton alloc] initWithTitle:@"▶ ОТКРЫТЬ ПРИЛОЖЕНИЕ"];
-    _shareButton.titleLabel.font = MBMono(11.5);
-    _shareButton.activeStyle = NO;
+    _shareButton = [[MBGlossButton alloc] initWithTitle:@"💾 ПОДЕЛИТЬСЯ / FILZA"];
+    _shareButton.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    _shareButton.primaryStyle = NO;
     [_shareButton addTarget:self action:@selector(secondaryTapped) forControlEvents:UIControlEventTouchUpInside];
     [_scroll addSubview:_shareButton];
 
     [self refreshButtons];
-
-    if (MBScanlinesEnabled()) {
-        MBScanlineOverlay *scan = [[MBScanlineOverlay alloc] initWithFrame:self.view.bounds];
-        scan.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        [self.view addSubview:scan];
-    }
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGFloat W = self.view.bounds.size.width;
     CGFloat H = self.view.bounds.size.height;
-    CGFloat top = 20.0;
+    CGFloat top = 22.0;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunguarded-availability"
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
 #pragma clang diagnostic ignored "-Wpartial-availability"
     if ([self.view respondsToSelector:NSSelectorFromString(@"safeAreaInsets")]) {
-        top = MAX(20.0, self.view.safeAreaInsets.top);
+        top = MAX(22.0, self.view.safeAreaInsets.top + 2.0);
     }
 #pragma clang diagnostic pop
 
-    UIView *titleBar = [self.view viewWithTag:100];
-    UILabel *barTitle = (UILabel *)[titleBar viewWithTag:101];
-    UIButton *closeBtn = (UIButton *)[titleBar viewWithTag:102];
-    titleBar.frame = CGRectMake(8, top + 4, W - 16, 36);
-    barTitle.frame = CGRectMake(10, 0, titleBar.bounds.size.width - 52, 36);
-    closeBtn.frame = CGRectMake(titleBar.bounds.size.width - 36, 4, 30, 28);
+    _titleBar.frame = CGRectMake(10, top, W - 20, 38);
+    _titleGrad.frame = _titleBar.bounds;
+    _barTitle.frame = CGRectMake(12, 0, _titleBar.bounds.size.width - 54, 38);
+    _closeBtn.frame = CGRectMake(_titleBar.bounds.size.width - 36, 4, 30, 30);
 
-    CGFloat scrollY = CGRectGetMaxY(titleBar.frame) + 8;
-    _scroll.frame = CGRectMake(0, scrollY, W, H - scrollY);
+    CGFloat sy = CGRectGetMaxY(_titleBar.frame) + 8;
+    _scroll.frame = CGRectMake(0, sy, W, H - sy);
 
     CGFloat pad = 12.0;
     CGFloat cw = W - pad * 2.0;
     CGFloat y = 4.0;
 
-    _bannerView.frame = CGRectMake(pad, y, cw, 130.0);
-    _iconView.frame = CGRectMake((cw - 84.0) / 2.0, 23.0, 84.0, 84.0);
+    _bannerView.frame = CGRectMake(pad, y, cw, 134.0);
+    _iconView.frame = CGRectMake((cw - 86.0) / 2.0, 24.0, 86.0, 86.0);
     _bannerView.image = [MintBoxArt bannerForEntry:self.entry icon:_iconView.image size:_bannerView.bounds.size];
-    y = CGRectGetMaxY(_bannerView.frame) + 12.0;
+    y = CGRectGetMaxY(_bannerView.frame) + 10.0;
 
-    CGSize tSz = [_titleLabel sizeThatFits:CGSizeMake(cw, 80)];
+    CGSize tSz = [_titleLabel sizeThatFits:CGSizeMake(cw, 70)];
     _titleLabel.frame = CGRectMake(pad, y, cw, MAX(24, tSz.height));
-    y = CGRectGetMaxY(_titleLabel.frame) + 3.0;
+    y = CGRectGetMaxY(_titleLabel.frame) + 2.0;
 
     _devLabel.frame = CGRectMake(pad, y, cw, 18.0);
-    y = CGRectGetMaxY(_devLabel.frame) + 6.0;
+    y = CGRectGetMaxY(_devLabel.frame) + 5.0;
 
-    _metaLabel.frame = CGRectMake(pad, y, cw, 18.0);
-    y = CGRectGetMaxY(_metaLabel.frame) + 10.0;
+    _metaLabel.frame = CGRectMake(pad, y, cw, 17.0);
+    y = CGRectGetMaxY(_metaLabel.frame) + 8.0;
+
+    _compatPill.frame = CGRectMake(pad, y, cw, 26.0);
+    y = CGRectGetMaxY(_compatPill.frame) + 7.0;
 
     if (!_portBanner.hidden) {
-        CGSize pSz = [_portBanner sizeThatFits:CGSizeMake(cw - 12, 80)];
+        CGSize pSz = [_portBanner sizeThatFits:CGSizeMake(cw - 14, 70)];
         _portBanner.frame = CGRectMake(pad, y, cw, MAX(26.0, pSz.height + 10.0));
-        y = CGRectGetMaxY(_portBanner.frame) + 8.0;
+        y = CGRectGetMaxY(_portBanner.frame) + 7.0;
     }
 
-    CGSize aSz = [_appSyncNotice sizeThatFits:CGSizeMake(cw - 14, 90)];
-    _appSyncNotice.frame = CGRectMake(pad, y, cw, MAX(34.0, aSz.height + 12.0));
+    CGSize aSz = [_appSyncNotice sizeThatFits:CGSizeMake(cw - 14, 80)];
+    _appSyncNotice.frame = CGRectMake(pad, y, cw, MAX(32.0, aSz.height + 12.0));
     y = CGRectGetMaxY(_appSyncNotice.frame) + 12.0;
 
     CGSize dSz = [_descLabel sizeThatFits:CGSizeMake(cw, 400)];
-    _descLabel.frame = CGRectMake(pad, y, cw, MAX(36.0, dSz.height + 4.0));
-    y = CGRectGetMaxY(_descLabel.frame) + 14.0;
+    _descLabel.frame = CGRectMake(pad, y, cw, MAX(34.0, dSz.height + 4.0));
+    y = CGRectGetMaxY(_descLabel.frame) + 12.0;
 
-    CGSize logSz = [_terminalLabel sizeThatFits:CGSizeMake(cw - 20, 120)];
-    CGFloat boxH = 34.0 + MAX(28.0, logSz.height + 8.0);
+    CGSize logSz = [_terminalLabel sizeThatFits:CGSizeMake(cw - 24, 140)];
+    CGFloat boxH = 38.0 + MAX(28.0, logSz.height + 10.0);
     _progressBox.frame = CGRectMake(pad, y, cw, boxH);
-    _asciiProgressLabel.frame = CGRectMake(10, 8, cw - 20, 18);
-    _terminalLabel.frame = CGRectMake(10, 28, cw - 20, MAX(24.0, logSz.height + 4.0));
-    [_progressBox setNeedsDisplay];
+    CGFloat trackW = cw - 68.0;
+    _progTrack.frame = CGRectMake(12, 12, trackW, 14);
+    _progFill.frame = CGRectMake(0, 0, trackW * _progress, 14);
+    _progPctLabel.frame = CGRectMake(cw - 52, 10, 40, 18);
+    _terminalLabel.frame = CGRectMake(12, 32, cw - 24, MAX(24.0, logSz.height + 4.0));
     y = CGRectGetMaxY(_progressBox.frame) + 12.0;
 
-    _actionButton.frame = CGRectMake(pad, y, cw, 46.0);
-    y = CGRectGetMaxY(_actionButton.frame) + 10.0;
+    _actionButton.frame = CGRectMake(pad, y, cw, 48.0);
+    y = CGRectGetMaxY(_actionButton.frame) + 9.0;
 
     if (!_shareButton.hidden) {
         _shareButton.frame = CGRectMake(pad, y, cw, 38.0);
         y = CGRectGetMaxY(_shareButton.frame) + 16.0;
     } else {
-        y += 12.0;
+        y += 14.0;
     }
-
     _scroll.contentSize = CGSizeMake(W, y);
 }
 
 - (void)refreshButtons {
+    _actionButton.customTopColor = nil;
+    _actionButton.customBottomColor = nil;
     if (_installer.isBusy) {
-        _actionButton.retroTint = MBDanger();
-        _actionButton.activeStyle = YES;
+        _actionButton.customTopColor = [UIColor colorWithRed:0.95 green:0.42 blue:0.42 alpha:1.0];
+        _actionButton.customBottomColor = MBDanger();
+        _actionButton.primaryStyle = YES;
         [_actionButton setTitle:@"✕ ОТМЕНИТЬ ЗАГРУЗКУ" forState:UIControlStateNormal];
         _shareButton.hidden = YES;
     } else if (_installed && self.entry.bundleId.length) {
-        _actionButton.retroTint = MBGreen();
-        _actionButton.activeStyle = YES;
+        _actionButton.primaryStyle = YES;
         [_actionButton setTitle:@"▶ ОТКРЫТЬ ПРИЛОЖЕНИЕ" forState:UIControlStateNormal];
         _shareButton.hidden = NO;
         [_shareButton setTitle:@"▼ ПЕРЕУСТАНОВИТЬ .IPA" forState:UIControlStateNormal];
     } else {
-        _actionButton.retroTint = MBGreen();
-        _actionButton.activeStyle = YES;
+        _actionButton.primaryStyle = YES;
         [_actionButton setTitle:@"▼ СКАЧАТЬ И УСТАНОВИТЬ (1 КЛИК)" forState:UIControlStateNormal];
         _shareButton.hidden = (_lastSavedPath.length == 0);
         if (!_shareButton.hidden) {
-            [_shareButton setTitle:@"💾 ПОДЕЛИТЬСЯ / ОТКРЫТЬ .IPA В FILZA" forState:UIControlStateNormal];
+            [_shareButton setTitle:@"💾 ОТКРЫТЬ .IPA В FILZA / ПОДЕЛИТЬСЯ" forState:UIControlStateNormal];
         }
     }
     [self.view setNeedsLayout];
 }
 
-- (NSString *)asciiBarForProgress:(float)p {
-    int total = 16;
-    int filled = (int)lroundf(p * (float)total);
-    if (filled < 0) filled = 0;
-    if (filled > total) filled = total;
-    NSMutableString *s = [NSMutableString stringWithString:@"["];
-    for (int i = 0; i < total; i++) {
-        [s appendString:(i < filled) ? @"█" : @"░"];
-    }
-    [s appendFormat:@"] %d%%", (int)lroundf(p * 100.0f)];
-    return s;
-}
-
 - (void)startDownloadFlow {
     _lastSavedPath = nil;
-    _asciiProgressLabel.text = [self asciiBarForProgress:0.0f];
-    _terminalLabel.textColor = MBGreen();
-    _terminalLabel.text = @"> ЗАПУСК ЗАГРУЗКИ...";
+    _progress = 0.02f;
+    _progPctLabel.text = @"0%";
+    _terminalLabel.textColor = MBGreenDeep();
+    _terminalLabel.text = @"Подключение к серверу...";
 
     __weak typeof(self) weakSelf = self;
     [_installer downloadAndInstallURL:self.entry.ipaURL
@@ -484,7 +582,8 @@ static BOOL MBScanlinesEnabled(void) {
                              progress:^(float progress, int64_t written, int64_t total, NSString *statusLine) {
         MintBoxDetailController *s = weakSelf;
         if (!s) return;
-        s->_asciiProgressLabel.text = [s asciiBarForProgress:progress];
+        s->_progress = progress;
+        s->_progPctLabel.text = [NSString stringWithFormat:@"%d%%", (int)lroundf(progress * 100.0f)];
         s->_terminalLabel.text = statusLine;
         [s.view setNeedsLayout];
     } completion:^(BOOL success, NSString *savedPath, NSString *message) {
@@ -493,13 +592,14 @@ static BOOL MBScanlinesEnabled(void) {
         s->_lastSavedPath = savedPath;
         if (success) {
             s->_installed = YES;
-            s->_asciiProgressLabel.text = [s asciiBarForProgress:1.0f];
-            s->_terminalLabel.textColor = MBGreen();
-            s->_terminalLabel.text = [NSString stringWithFormat:@"> %@", message];
+            s->_progress = 1.0f;
+            s->_progPctLabel.text = @"100%";
+            s->_terminalLabel.textColor = MBGreenDeep();
+            s->_terminalLabel.text = message;
             if (s.onInstallFinished) s.onInstallFinished();
         } else {
-            s->_terminalLabel.textColor = MBAmber();
-            s->_terminalLabel.text = [NSString stringWithFormat:@"> %@", message];
+            s->_terminalLabel.textColor = MBAmberText();
+            s->_terminalLabel.text = message;
         }
         [s refreshButtons];
     }];
@@ -509,16 +609,28 @@ static BOOL MBScanlinesEnabled(void) {
 - (void)actionTapped {
     if (_installer.isBusy) {
         [_installer cancelCurrentTask];
-        _terminalLabel.textColor = MBAmber();
-        _terminalLabel.text = @"> ЗАГРУЗКА ОСТАНОВЛЕНА ПОЛЬЗОВАТЕЛЕМ.";
+        _terminalLabel.textColor = MBAmberText();
+        _terminalLabel.text = @"Загрузка остановлена.";
         [self refreshButtons];
         return;
     }
     if (_installed && self.entry.bundleId.length) {
         if (![MintBoxInstaller launchBundleId:self.entry.bundleId]) {
-            _terminalLabel.textColor = MBAmber();
-            _terminalLabel.text = @"> ОТКРОЙТЕ ПРИЛОЖЕНИЕ С РАБОЧЕГО СТОЛА.";
+            _terminalLabel.textColor = MBAmberText();
+            _terminalLabel.text = @"Откройте приложение с рабочего стола.";
         }
+        return;
+    }
+    if (![self.entry isCompatibleWithCurrentIOS]) {
+        NSString *devIOS = [[UIDevice currentDevice] systemVersion] ?: @"10.3.3";
+        UIAlertController *warn = [UIAlertController alertControllerWithTitle:@"Несовместимая версия iOS"
+                                                                      message:[NSString stringWithFormat:@"Это приложение требует iOS %@+, а на вашем iPhone установлен iOS %@.\n\nПопробуйте одно из 28+ приложений с зелёным значком «iOS 10 ✓» — или всё равно скачать .ipa?", self.entry.minIOS, devIOS]
+                                                               preferredStyle:UIAlertControllerStyleAlert];
+        [warn addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+        [warn addAction:[UIAlertAction actionWithTitle:@"Всё равно скачать" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [self startDownloadFlow];
+        }]];
+        [self presentViewController:warn animated:YES completion:nil];
         return;
     }
     [self startDownloadFlow];
@@ -537,18 +649,16 @@ static BOOL MBScanlinesEnabled(void) {
 }
 
 - (void)closeTapped {
-    if (_installer.isBusy) {
-        [_installer cancelCurrentTask];
-    }
+    if (_installer.isBusy) [_installer cancelCurrentTask];
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
 @end
 
-#pragma mark - App Catalog Cell
+#pragma mark - App Catalog Cell (White & Green Glossy 90s Card)
 
 @interface MintBoxAppCell : UITableViewCell
-@property (nonatomic, strong) MBRetroBox *card;
+@property (nonatomic, strong) MBGlossCard *card;
 @property (nonatomic, strong) UIImageView *artView;
 @property (nonatomic, strong) UILabel *nameLabel;
 @property (nonatomic, strong) UILabel *badgeLabel;
@@ -563,52 +673,52 @@ static BOOL MBScanlinesEnabled(void) {
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
     if (self) {
-        self.backgroundColor = MBBgDark();
-        self.contentView.backgroundColor = MBBgDark();
+        self.backgroundColor = [UIColor clearColor];
+        self.contentView.backgroundColor = [UIColor clearColor];
         self.selectionStyle = UITableViewCellSelectionStyleNone;
 
-        _card = [[MBRetroBox alloc] initWithFrame:CGRectZero];
+        _card = [[MBGlossCard alloc] initWithFrame:CGRectZero];
         [self.contentView addSubview:_card];
 
-        _artView = [[UIImageView alloc] initWithFrame:CGRectZero];
+        _artView = [[UIImageView alloc] init];
         _artView.contentMode = UIViewContentModeScaleAspectFill;
         _artView.clipsToBounds = YES;
-        _artView.layer.cornerRadius = 8.0;
-        _artView.layer.borderWidth = 1.5;
-        _artView.layer.borderColor = [MBGreen() colorWithAlphaComponent:0.85].CGColor;
-        _artView.backgroundColor = MBBgDark();
+        _artView.layer.cornerRadius = 12.0;
+        _artView.layer.borderWidth = 1.4;
+        _artView.layer.borderColor = MBMintBorder().CGColor;
+        _artView.backgroundColor = [UIColor whiteColor];
         [_card addSubview:_artView];
 
         _nameLabel = [[UILabel alloc] init];
-        _nameLabel.font = MBMono(13.5);
-        _nameLabel.textColor = MBMintText();
+        _nameLabel.font = [UIFont boldSystemFontOfSize:14.0];
+        _nameLabel.textColor = MBTextDark();
         [_card addSubview:_nameLabel];
 
         _badgeLabel = [[UILabel alloc] init];
-        _badgeLabel.font = MBMono(9.0);
-        _badgeLabel.textColor = MBBgDark();
-        _badgeLabel.backgroundColor = MBGreen();
+        _badgeLabel.font = [UIFont boldSystemFontOfSize:9.0];
+        _badgeLabel.textColor = [UIColor whiteColor];
+        _badgeLabel.backgroundColor = MBGreenMain();
         _badgeLabel.textAlignment = NSTextAlignmentCenter;
-        _badgeLabel.layer.cornerRadius = 2.0;
+        _badgeLabel.layer.cornerRadius = 6.0;
         _badgeLabel.clipsToBounds = YES;
         [_card addSubview:_badgeLabel];
 
         _subLabel = [[UILabel alloc] init];
         _subLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightRegular];
-        _subLabel.textColor = MBMutedText();
+        _subLabel.textColor = MBTextSoft();
         _subLabel.numberOfLines = 2;
         [_card addSubview:_subLabel];
 
         _metaLabel = [[UILabel alloc] init];
-        _metaLabel.font = MBMonoReg(9.5);
-        _metaLabel.textColor = [MBGreen() colorWithAlphaComponent:0.85];
+        _metaLabel.font = MBMono(9.5);
+        _metaLabel.textColor = MBGreenDeep();
         [_card addSubview:_metaLabel];
 
         _arrowLabel = [[UILabel alloc] init];
-        _arrowLabel.font = MBMono(14.0);
-        _arrowLabel.textColor = MBGreen();
+        _arrowLabel.font = [UIFont boldSystemFontOfSize:14.0];
+        _arrowLabel.textColor = MBGreenMain();
         _arrowLabel.textAlignment = NSTextAlignmentCenter;
-        _arrowLabel.text = @"▶";
+        _arrowLabel.text = @"›";
         [_card addSubview:_arrowLabel];
     }
     return self;
@@ -618,20 +728,19 @@ static BOOL MBScanlinesEnabled(void) {
     [super layoutSubviews];
     CGFloat W = self.contentView.bounds.size.width;
     CGFloat H = self.contentView.bounds.size.height;
-    _card.frame = CGRectMake(8, 4, W - 16, H - 8);
-    [_card setNeedsDisplay];
+    _card.frame = CGRectMake(10, 4, W - 20, H - 8);
 
     CGFloat cw = _card.bounds.size.width;
     CGFloat ch = _card.bounds.size.height;
     _artView.frame = CGRectMake(10, (ch - 58.0) / 2.0, 58.0, 58.0);
 
     CGFloat tx = 78.0;
-    CGFloat arrowW = 24.0;
+    CGFloat arrowW = 18.0;
     CGFloat rightEdge = cw - arrowW - 8.0;
 
-    CGFloat badgeW = 60.0;
-    _badgeLabel.frame = CGRectMake(rightEdge - badgeW, 10, badgeW, 16);
-    _nameLabel.frame = CGRectMake(tx, 8, MAX(60.0, rightEdge - badgeW - tx - 6.0), 18);
+    CGFloat badgeW = 58.0;
+    _badgeLabel.frame = CGRectMake(rightEdge - badgeW, 10, badgeW, 17);
+    _nameLabel.frame = CGRectMake(tx, 9, MAX(60.0, rightEdge - badgeW - tx - 6.0), 18);
     _subLabel.frame = CGRectMake(tx, 28, MAX(80.0, rightEdge - tx), 30);
     _metaLabel.frame = CGRectMake(tx, 60, MAX(80.0, rightEdge - tx), 14);
     _arrowLabel.frame = CGRectMake(cw - arrowW - 4, 0, arrowW, ch);
@@ -645,17 +754,21 @@ static BOOL MBScanlinesEnabled(void) {
 @end
 
 @implementation MintBoxStoreViewController {
+    MBSoapyBackdropView *_backdrop;
     UIView *_headerView;
+    CAGradientLayer *_headerGrad;
     UILabel *_logoLabel;
     UILabel *_subHeaderLabel;
-    MBRetroButton *_addURLBtn;
-    MBRetroButton *_refreshBtn;
+    MBGlossButton *_addURLBtn;
+    MBGlossButton *_refreshBtn;
 
     UIButton *_appSyncBanner;
     UITextField *_searchField;
-    NSArray<MBRetroButton *> *_tabButtons;
+    NSArray<MBGlossButton *> *_tabButtons;
     NSArray<NSString *> *_tabKeys;
     NSInteger _selectedTab;
+    MBGlossButton *_iosFilterBtn;
+    BOOL _onlyCompatibleIOS;
 
     UITableView *_tableView;
     UILabel *_footerStatusLabel;
@@ -665,15 +778,16 @@ static BOOL MBScanlinesEnabled(void) {
 }
 
 - (UIStatusBarStyle)preferredStatusBarStyle {
-    return UIStatusBarStyleLightContent;
+    return UIStatusBarStyleDefault;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = MBBgDark();
+    self.view.backgroundColor = MBMilkBg();
 
     _tabKeys = @[ @"all", @"ports", @"games", @"tools" ];
     _selectedTab = 0;
+    _onlyCompatibleIOS = YES; // Default ON: only show guaranteed compatible iOS apps first!
 
     [self buildUI];
     _allEntries = [MintBoxCatalog loadLocalCatalog];
@@ -681,8 +795,10 @@ static BOOL MBScanlinesEnabled(void) {
     [self refreshAppSyncBanner];
     [self syncRemoteCatalogSilent:YES];
 
-    CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 opened (localApps=%lu appSync=%d)",
-               (unsigned long)_allEntries.count, (int)[MintBoxCatalog isAppSyncUnifiedInstalled]);
+    CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.1.0 opened (localApps=%lu appSync=%d ios=%@)",
+               (unsigned long)_allEntries.count,
+               (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
+               [[UIDevice currentDevice] systemVersion]);
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -692,74 +808,92 @@ static BOOL MBScanlinesEnabled(void) {
 }
 
 - (void)buildUI {
+    _backdrop = [[MBSoapyBackdropView alloc] initWithFrame:self.view.bounds];
+    _backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.view addSubview:_backdrop];
+
+    // Glossy 90s emerald gradient header bar
     _headerView = [[UIView alloc] init];
-    _headerView.backgroundColor = MBPanelHi();
-    _headerView.layer.borderWidth = 1.5;
-    _headerView.layer.borderColor = [MBGreen() colorWithAlphaComponent:0.75].CGColor;
+    _headerView.layer.cornerRadius = 13.0;
+    _headerView.clipsToBounds = YES;
+    _headerView.layer.borderWidth = 1.2;
+    _headerView.layer.borderColor = MBGreenDeep().CGColor;
+    _headerGrad = [CAGradientLayer layer];
+    _headerGrad.colors = @[ (__bridge id)MBGreenBright().CGColor, (__bridge id)MBGreenMain().CGColor ];
+    _headerGrad.startPoint = CGPointMake(0.0, 0.0);
+    _headerGrad.endPoint = CGPointMake(1.0, 1.0);
+    [_headerView.layer insertSublayer:_headerGrad atIndex:0];
     [self.view addSubview:_headerView];
 
     _logoLabel = [[UILabel alloc] init];
-    _logoLabel.font = MBMono(15.5);
-    _logoLabel.textColor = MBGreen();
-    _logoLabel.text = @"[ MINTBOX '95 ]";
+    _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
+    _logoLabel.textColor = [UIColor whiteColor];
+    _logoLabel.text = @"✦ MINTBOX '95";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
-    _subHeaderLabel.font = MBMonoReg(9.0);
-    _subHeaderLabel.textColor = MBMutedText();
-    _subHeaderLabel.text = @"LEGACY iOS IPA ARCHIVE · 1-CLICK";
+    _subHeaderLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold];
+    _subHeaderLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.90];
+    _subHeaderLabel.text = @"WHITE-MINT IPA STORE · iOS 10-12";
     [_headerView addSubview:_subHeaderLabel];
 
-    _addURLBtn = [[MBRetroButton alloc] initWithTitle:@"+IPA"];
-    _addURLBtn.titleLabel.font = MBMono(10.5);
+    _addURLBtn = [[MBGlossButton alloc] initWithTitle:@"+IPA"];
+    _addURLBtn.titleLabel.font = [UIFont boldSystemFontOfSize:11.0];
     [_addURLBtn addTarget:self action:@selector(openCustomURLPrompt) forControlEvents:UIControlEventTouchUpInside];
     [_headerView addSubview:_addURLBtn];
 
-    _refreshBtn = [[MBRetroButton alloc] initWithTitle:@"↻"];
-    _refreshBtn.titleLabel.font = MBMono(14.0);
+    _refreshBtn = [[MBGlossButton alloc] initWithTitle:@"↻"];
+    _refreshBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14.0];
     [_refreshBtn addTarget:self action:@selector(refreshTapped) forControlEvents:UIControlEventTouchUpInside];
     [_headerView addSubview:_refreshBtn];
 
-    // AppSync Unified mandatory notice banner
+    // AppSync Unified notice pill
     _appSyncBanner = [UIButton buttonWithType:UIButtonTypeCustom];
-    _appSyncBanner.backgroundColor = MBPanel();
-    _appSyncBanner.layer.borderWidth = 1.0;
-    _appSyncBanner.titleLabel.font = MBMono(10.0);
+    _appSyncBanner.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.88];
+    _appSyncBanner.layer.cornerRadius = 10.0;
+    _appSyncBanner.layer.borderWidth = 1.2;
+    _appSyncBanner.titleLabel.font = [UIFont boldSystemFontOfSize:10.5];
     _appSyncBanner.titleLabel.numberOfLines = 2;
     _appSyncBanner.titleLabel.textAlignment = NSTextAlignmentCenter;
     _appSyncBanner.contentEdgeInsets = UIEdgeInsetsMake(4, 8, 4, 8);
     [_appSyncBanner addTarget:self action:@selector(showAppSyncInfo) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:_appSyncBanner];
 
-    // Retro terminal search field
+    // Search + iOS compatibility toggle row
     _searchField = [[UITextField alloc] init];
-    _searchField.backgroundColor = [UIColor colorWithRed:0.015 green:0.045 blue:0.025 alpha:1.0];
-    _searchField.layer.borderWidth = 1.0;
-    _searchField.layer.borderColor = [MBGreen() colorWithAlphaComponent:0.45].CGColor;
-    _searchField.font = MBMonoReg(12.0);
-    _searchField.textColor = MBMintText();
-    _searchField.tintColor = MBGreen();
+    _searchField.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.92];
+    _searchField.layer.cornerRadius = 10.0;
+    _searchField.layer.borderWidth = 1.2;
+    _searchField.layer.borderColor = MBMintBorder().CGColor;
+    _searchField.font = [UIFont systemFontOfSize:12.5];
+    _searchField.textColor = MBTextDark();
+    _searchField.tintColor = MBGreenMain();
     _searchField.returnKeyType = UIReturnKeySearch;
     _searchField.clearButtonMode = UITextFieldViewModeWhileEditing;
     _searchField.autocorrectionType = UITextAutocorrectionTypeNo;
     _searchField.delegate = self;
-    _searchField.attributedPlaceholder = [[NSAttributedString alloc]
-        initWithString:@" > ПОИСК ИГР, ПРИЛОЖЕНИЙ И ПОРТОВ..."
-            attributes:@{ NSForegroundColorAttributeName : MBMutedText() }];
-    UIView *leftPad = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 8, 28)];
-    _searchField.leftView = leftPad;
+    _searchField.placeholder = @" Поиск игр, портов, утилит...";
+    _searchField.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 8, 30)];
     _searchField.leftViewMode = UITextFieldViewModeAlways;
     [_searchField addTarget:self action:@selector(searchChanged) forControlEvents:UIControlEventEditingChanged];
     [self.view addSubview:_searchField];
 
+    NSString *iosShort = [[UIDevice currentDevice] systemVersion] ?: @"10.3";
+    if (iosShort.length > 4) iosShort = [iosShort substringToIndex:4];
+    _iosFilterBtn = [[MBGlossButton alloc] initWithTitle:[NSString stringWithFormat:@"✓ iOS %@", iosShort]];
+    _iosFilterBtn.titleLabel.font = [UIFont boldSystemFontOfSize:10.0];
+    _iosFilterBtn.primaryStyle = _onlyCompatibleIOS;
+    [_iosFilterBtn addTarget:self action:@selector(toggleIOSFilter) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_iosFilterBtn];
+
     // Category tabs
     NSArray<NSString *> *titles = @[ @"ВСЕ", @"ПОРТЫ", @"ИГРЫ", @"УТИЛИТЫ" ];
-    NSMutableArray<MBRetroButton *> *tabs = [NSMutableArray array];
+    NSMutableArray<MBGlossButton *> *tabs = [NSMutableArray array];
     for (NSUInteger i = 0; i < titles.count; i++) {
-        MBRetroButton *b = [[MBRetroButton alloc] initWithTitle:titles[i]];
+        MBGlossButton *b = [[MBGlossButton alloc] initWithTitle:titles[i]];
         b.tag = (NSInteger)i;
-        b.titleLabel.font = MBMono(10.5);
-        b.activeStyle = (i == 0);
+        b.titleLabel.font = [UIFont boldSystemFontOfSize:11.0];
+        b.primaryStyle = (i == 0);
         [b addTarget:self action:@selector(tabTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self.view addSubview:b];
         [tabs addObject:b];
@@ -767,7 +901,7 @@ static BOOL MBScanlinesEnabled(void) {
     _tabButtons = [tabs copy];
 
     _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
-    _tableView.backgroundColor = MBBgDark();
+    _tableView.backgroundColor = [UIColor clearColor];
     _tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     _tableView.dataSource = self;
     _tableView.delegate = self;
@@ -776,87 +910,95 @@ static BOOL MBScanlinesEnabled(void) {
     [self.view addSubview:_tableView];
 
     _footerStatusLabel = [[UILabel alloc] init];
-    _footerStatusLabel.backgroundColor = MBPanel();
-    _footerStatusLabel.font = MBMonoReg(9.5);
-    _footerStatusLabel.textColor = MBMutedText();
+    _footerStatusLabel.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.86];
+    _footerStatusLabel.font = MBMono(9.5);
+    _footerStatusLabel.textColor = MBGreenDeep();
     _footerStatusLabel.textAlignment = NSTextAlignmentCenter;
-    _footerStatusLabel.layer.borderWidth = 1.0;
-    _footerStatusLabel.layer.borderColor = [MBGreen() colorWithAlphaComponent:0.35].CGColor;
+    _footerStatusLabel.layer.borderWidth = 0.8;
+    _footerStatusLabel.layer.borderColor = MBMintBorder().CGColor;
     [self.view addSubview:_footerStatusLabel];
-
-    if (MBScanlinesEnabled()) {
-        MBScanlineOverlay *scan = [[MBScanlineOverlay alloc] initWithFrame:self.view.bounds];
-        scan.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        [self.view addSubview:scan];
-    }
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGFloat W = self.view.bounds.size.width;
     CGFloat H = self.view.bounds.size.height;
-    CGFloat top = 20.0;
+    CGFloat top = 22.0;
     CGFloat bot = 0.0;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunguarded-availability"
 #pragma clang diagnostic ignored "-Wunguarded-availability-new"
 #pragma clang diagnostic ignored "-Wpartial-availability"
     if ([self.view respondsToSelector:NSSelectorFromString(@"safeAreaInsets")]) {
-        top = MAX(20.0, self.view.safeAreaInsets.top);
+        top = MAX(22.0, self.view.safeAreaInsets.top + 2.0);
         bot = self.view.safeAreaInsets.bottom;
     }
 #pragma clang diagnostic pop
 
-    _headerView.frame = CGRectMake(8, top + 4, W - 16, 46);
+    _headerView.frame = CGRectMake(10, top, W - 20, 48);
+    _headerGrad.frame = _headerView.bounds;
     CGFloat hw = _headerView.bounds.size.width;
-    _refreshBtn.frame = CGRectMake(hw - 36, 7, 30, 32);
-    _addURLBtn.frame = CGRectMake(hw - 88, 7, 48, 32);
-    _logoLabel.frame = CGRectMake(10, 5, hw - 102, 20);
-    _subHeaderLabel.frame = CGRectMake(10, 26, hw - 102, 14);
+    _refreshBtn.frame = CGRectMake(hw - 36, 8, 30, 32);
+    _addURLBtn.frame = CGRectMake(hw - 88, 8, 48, 32);
+    _logoLabel.frame = CGRectMake(12, 5, hw - 104, 22);
+    _subHeaderLabel.frame = CGRectMake(12, 27, hw - 104, 14);
 
     CGFloat y = CGRectGetMaxY(_headerView.frame) + 6;
-    _appSyncBanner.frame = CGRectMake(8, y, W - 16, 34);
+    _appSyncBanner.frame = CGRectMake(10, y, W - 20, 32);
 
     y = CGRectGetMaxY(_appSyncBanner.frame) + 6;
-    _searchField.frame = CGRectMake(8, y, W - 16, 30);
+    CGFloat filtW = 78.0;
+    _searchField.frame = CGRectMake(10, y, W - 26 - filtW, 32);
+    _iosFilterBtn.frame = CGRectMake(W - 10 - filtW, y, filtW, 32);
 
     y = CGRectGetMaxY(_searchField.frame) + 6;
-    CGFloat gap = 4.0;
-    CGFloat tabW = floor((W - 16.0 - gap * (_tabButtons.count - 1)) / (CGFloat)_tabButtons.count);
+    CGFloat gap = 5.0;
+    CGFloat tabW = floor((W - 20.0 - gap * (_tabButtons.count - 1)) / (CGFloat)_tabButtons.count);
     for (NSUInteger i = 0; i < _tabButtons.count; i++) {
-        _tabButtons[i].frame = CGRectMake(8 + i * (tabW + gap), y, tabW, 28);
+        _tabButtons[i].frame = CGRectMake(10 + i * (tabW + gap), y, tabW, 29);
     }
 
-    y += 34.0;
+    y += 35.0;
     CGFloat footerH = 22.0;
     _footerStatusLabel.frame = CGRectMake(0, H - bot - footerH, W, footerH);
     _tableView.frame = CGRectMake(0, y, W, H - bot - footerH - y);
 }
 
+- (void)toggleIOSFilter {
+    _onlyCompatibleIOS = !_onlyCompatibleIOS;
+    NSString *iosShort = [[UIDevice currentDevice] systemVersion] ?: @"10.3";
+    if (iosShort.length > 4) iosShort = [iosShort substringToIndex:4];
+    [_iosFilterBtn setTitle:(_onlyCompatibleIOS ? [NSString stringWithFormat:@"✓ iOS %@", iosShort] : @"ВСЕ iOS") forState:UIControlStateNormal];
+    _iosFilterBtn.primaryStyle = _onlyCompatibleIOS;
+    [self applyFilter];
+}
+
 - (void)refreshAppSyncBanner {
     BOOL ok = [MintBoxCatalog isAppSyncUnifiedInstalled];
     if (ok) {
-        [_appSyncBanner setTitle:@"● APPSYNC UNIFIED: УСТАНОВЛЕН (1-КЛИК ГОТОВ) [?]" forState:UIControlStateNormal];
-        [_appSyncBanner setTitleColor:MBGreen() forState:UIControlStateNormal];
-        _appSyncBanner.layer.borderColor = [MBGreen() colorWithAlphaComponent:0.75].CGColor;
+        _appSyncBanner.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.88];
+        [_appSyncBanner setTitle:@"● AppSync Unified: Установлен — 1-клик активен [?]" forState:UIControlStateNormal];
+        [_appSyncBanner setTitleColor:MBGreenDeep() forState:UIControlStateNormal];
+        _appSyncBanner.layer.borderColor = MBMintBorder().CGColor;
     } else {
-        [_appSyncBanner setTitle:@"▲ ТОЛЬКО ДЛЯ APPSYNC UNIFIED — НАЖМИ ДЛЯ НАСТРОЙКИ" forState:UIControlStateNormal];
-        [_appSyncBanner setTitleColor:MBAmber() forState:UIControlStateNormal];
-        _appSyncBanner.layer.borderColor = [MBAmber() colorWithAlphaComponent:0.85].CGColor;
+        _appSyncBanner.backgroundColor = MBAmberBg();
+        [_appSyncBanner setTitle:@"▲ Только для AppSync Unified — нажми для инструкции" forState:UIControlStateNormal];
+        [_appSyncBanner setTitleColor:MBAmberText() forState:UIControlStateNormal];
+        _appSyncBanner.layer.borderColor = [UIColor colorWithRed:0.92 green:0.74 blue:0.30 alpha:1.0].CGColor;
     }
 }
 
 - (void)showAppSyncInfo {
     BOOL ok = [MintBoxCatalog isAppSyncUnifiedInstalled];
     NSString *msg = ok
-        ? @"Твик AppSync Unified обнаружен на устройстве!\n\nВы можете скачивать и устанавливать любые .ipa (игры, утилиты и порты новых приложений для старых iPhone) в 1 клик."
-        : @"MintBox '95 работает ТОЛЬКО на устройствах с твиком AppSync Unified!\n\nБез AppSync Unified система iOS запретит установку неподписанных и старых .ipa файлов.\n\nКак установить:\n1. Откройте Cydia / Sileo / Zebra\n2. Добавьте репо Karen: https://cydia.akemi.ai/\n3. Установите «AppSync Unified» и сделайте Respring.";
+        ? @"Твик AppSync Unified установлен!\n\nВы можете качать и устанавливать любые игры, приложения и порты .ipa для старых iPhone в 1 клик."
+        : @"MintBox '95 работает ТОЛЬКО на устройствах с твиком AppSync Unified!\n\nБез него iOS блокирует установку .ipa файлов.\n\nУстановка:\n1. Откройте Cydia / Sileo / Zebra\n2. Добавьте репозиторий: https://cydia.akemi.ai/\n3. Установите «AppSync Unified» и сделайте Respring.";
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"AppSync Unified"
                                                               message:msg
                                                        preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:@"Скопировать cydia.akemi.ai" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         [UIPasteboard generalPasteboard].string = @"https://cydia.akemi.ai/";
-        _footerStatusLabel.text = @"СКОПИРОВАНО: https://cydia.akemi.ai/";
+        _footerStatusLabel.text = @"Скопировано: https://cydia.akemi.ai/";
     }]];
     [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
@@ -866,7 +1008,9 @@ static BOOL MBScanlinesEnabled(void) {
     NSString *cat = _tabKeys[(NSUInteger)_selectedTab];
     NSString *q = [[_searchField.text ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
 
-    NSMutableArray<MintBoxEntry *> *res = [NSMutableArray array];
+    NSMutableArray<MintBoxEntry *> *compatList = [NSMutableArray array];
+    NSMutableArray<MintBoxEntry *> *otherList = [NSMutableArray array];
+
     for (MintBoxEntry *e in _allEntries) {
         if (![cat isEqualToString:@"all"]) {
             if ([cat isEqualToString:@"ports"]) {
@@ -879,39 +1023,33 @@ static BOOL MBScanlinesEnabled(void) {
             NSString *hay = [[NSString stringWithFormat:@"%@ %@ %@ %@ %@", e.name, e.subtitle, e.summary, e.developer, e.categoryBadge] lowercaseString];
             if ([hay rangeOfString:q].location == NSNotFound) continue;
         }
-        [res addObject:e];
+        if ([e isCompatibleWithCurrentIOS]) {
+            [compatList addObject:e];
+        } else if (!_onlyCompatibleIOS) {
+            [otherList addObject:e];
+        }
     }
-    _filteredEntries = [res copy];
+    [compatList addObjectsFromArray:otherList];
+    _filteredEntries = [compatList copy];
     [_tableView reloadData];
-    _footerStatusLabel.text = [NSString stringWithFormat:@"ПОКАЗАНО: %lu ИЗ %lu  ·  APPSYNC UNIFIED  ·  iOS %@",
+    _footerStatusLabel.text = [NSString stringWithFormat:@"Приложений: %lu из %lu  ·  iOS %@  ·  AppSync Unified",
                                (unsigned long)_filteredEntries.count,
                                (unsigned long)_allEntries.count,
                                [[UIDevice currentDevice] systemVersion]];
 }
 
-- (void)tabTapped:(MBRetroButton *)sender {
+- (void)tabTapped:(MBGlossButton *)sender {
     _selectedTab = sender.tag;
-    for (MBRetroButton *b in _tabButtons) {
-        b.activeStyle = (b.tag == _selectedTab);
-    }
+    for (MBGlossButton *b in _tabButtons) b.primaryStyle = (b.tag == _selectedTab);
     [self applyFilter];
 }
 
-- (void)searchChanged {
-    [self applyFilter];
-}
-
-- (BOOL)textFieldShouldReturn:(UITextField *)textField {
-    [textField resignFirstResponder];
-    return YES;
-}
-
-- (void)refreshTapped {
-    [self syncRemoteCatalogSilent:NO];
-}
+- (void)searchChanged { [self applyFilter]; }
+- (BOOL)textFieldShouldReturn:(UITextField *)textField { [textField resignFirstResponder]; return YES; }
+- (void)refreshTapped { [self syncRemoteCatalogSilent:NO]; }
 
 - (void)syncRemoteCatalogSilent:(BOOL)silent {
-    if (!silent) _footerStatusLabel.text = @"ОБНОВЛЕНИЕ КАТАЛОГА С СЕРВЕРА...";
+    if (!silent) _footerStatusLabel.text = @"Обновление каталога с сервера...";
     __weak typeof(self) weakSelf = self;
     [MintBoxCatalog fetchRemoteCatalogWithCompletion:^(NSArray<MintBoxEntry *> *entries, NSString *errorMsg) {
         MintBoxStoreViewController *s = weakSelf;
@@ -919,16 +1057,16 @@ static BOOL MBScanlinesEnabled(void) {
         if (entries.count > 0) {
             s->_allEntries = entries;
             [s applyFilter];
-            if (!silent) s->_footerStatusLabel.text = [NSString stringWithFormat:@"КАТАЛОГ ОБНОВЛЁН: %lu ПРИЛОЖЕНИЙ", (unsigned long)entries.count];
+            if (!silent) s->_footerStatusLabel.text = [NSString stringWithFormat:@"Каталог обновлён: %lu приложений", (unsigned long)entries.count];
         } else if (!silent) {
-            s->_footerStatusLabel.text = [NSString stringWithFormat:@"ОФЛАЙН РЕЖИМ (%@)", errorMsg ?: @"нет сети"];
+            s->_footerStatusLabel.text = [NSString stringWithFormat:@"Локальный каталог (%@)", errorMsg ?: @"офлайн"];
         }
     }];
 }
 
 - (void)openCustomURLPrompt {
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"+ Установить свой .IPA"
-                                                              message:@"Вставьте прямую ссылку на .ipa (любой порт, игру или приложение). Требуется AppSync Unified."
+                                                              message:@"Вставьте прямую ссылку на .ipa файл (любой порт, игру или приложение). Требуется AppSync Unified."
                                                        preferredStyle:UIAlertControllerStyleAlert];
     [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = @"https://example.com/App.ipa";
@@ -948,8 +1086,8 @@ static BOOL MBScanlinesEnabled(void) {
         MintBoxEntry *custom = [MintBoxEntry entryFromDictionary:@{
             @"id": [NSString stringWithFormat:@"custom_%ld", (long)time(NULL)],
             @"name": title,
-            @"subtitle": @"Пользовательский .ipa по прямой ссылке",
-            @"summary": [NSString stringWithFormat:@"Установка пользовательского пакета .ipa по ссылке:\n%@\n\nТребуется установленный твик AppSync Unified.", url],
+            @"subtitle": @"Свой .ipa по прямой ссылке",
+            @"summary": [NSString stringWithFormat:@"Прямая установка .ipa по ссылке:\n%@\n\nТребуется твик AppSync Unified.", url],
             @"category": @"ports",
             @"categoryBadge": @"CUSTOM",
             @"version": @"IPA",
@@ -959,7 +1097,7 @@ static BOOL MBScanlinesEnabled(void) {
             @"developer": @"Custom Link",
             @"ipaURL": url,
             @"isModernPort": @YES,
-            @"portNote": @"Прямая загрузка .ipa по вашей ссылке"
+            @"portNote": @"Пользовательский .ipa"
         }];
         if (custom) [self presentDetailForEntry:custom];
     }]];
@@ -996,11 +1134,20 @@ static BOOL MBScanlinesEnabled(void) {
     cell.subLabel.text = e.subtitle;
 
     BOOL inst = [MintBoxCatalog isAppInstalledWithBundleId:e.bundleId];
-    cell.badgeLabel.text = inst ? @"УСТАН." : e.categoryBadge;
-    cell.badgeLabel.backgroundColor = inst ? MBAmber() : [MintBoxArt colorFromHex:e.accentHex fallback:MBGreen()];
+    BOOL compat = [e isCompatibleWithCurrentIOS];
+    if (inst) {
+        cell.badgeLabel.text = @"УСТАН.";
+        cell.badgeLabel.backgroundColor = [UIColor colorWithRed:0.10 green:0.52 blue:0.78 alpha:1.0];
+    } else if (!compat) {
+        cell.badgeLabel.text = [NSString stringWithFormat:@"iOS %@+", e.minIOS];
+        cell.badgeLabel.backgroundColor = [UIColor colorWithRed:0.86 green:0.58 blue:0.12 alpha:1.0];
+    } else {
+        cell.badgeLabel.text = e.categoryBadge;
+        cell.badgeLabel.backgroundColor = [MintBoxArt colorFromHex:e.accentHex fallback:MBGreenMain()];
+    }
 
-    cell.metaLabel.text = [NSString stringWithFormat:@"v%@ · iOS %@+ · %@%@",
-                           e.version, e.minIOS, e.sizeText, e.isModernPort ? @" · ★ ПОРТ" : @""];
+    cell.metaLabel.text = [NSString stringWithFormat:@"v%@ · iOS %@%@ · %@%@",
+                           e.version, e.minIOS, compat ? @" ✓" : @"+", e.sizeText, e.isModernPort ? @" · ★ ПОРТ" : @""];
 
     __weak MintBoxAppCell *weakCell = cell;
     NSString *expectedId = e.entryId;
@@ -1032,7 +1179,7 @@ static BOOL MBScanlinesEnabled(void) {
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     self.window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
-    self.window.backgroundColor = MBBgDark();
+    self.window.backgroundColor = MBMilkBg();
     self.window.rootViewController = [[MintBoxStoreViewController alloc] init];
     [self.window makeKeyAndVisible];
     return YES;

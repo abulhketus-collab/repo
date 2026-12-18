@@ -24,17 +24,47 @@ MintBoxPrefs_RESOURCE_FILES = prefs/Info.plist prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/bundle.mk
 
-# Standalone 90s Green Retro IPA Store App (/Applications/MintBox.app)
+# Standalone White-Green 90s IPA Store App (/Applications/MintBox.app)
 APPLICATION_NAME = MintBox
-MintBox_FILES = app/MintBoxApp.m app/MintBoxCatalog.m app/MintBoxInstaller.m app/MintBoxArt.m CocxaceLog.m
+MintBox_FILES = app/MintBoxApp.m app/MintBoxCatalog.m app/MintBoxInstaller.m app/MintBoxArt.m app/MintBoxTLS.m CocxaceLog.m
 MintBox_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore MobileCoreServices
+MintBox_LIBRARIES = z
 MintBox_CFLAGS = -fobjc-arc -fobjc-exceptions -O2 -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
 MintBox_CODESIGN_FLAGS = -S$(CURDIR)/app/entitlements.plist
 MintBox_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png app/catalog.json \
-                         app/art_discord.png app/art_legacytg.png app/art_chatgpt_retro.png \
-                         app/art_chatgpt_legacy.png app/art_legacygram.png app/art_pojav.png \
-                         app/art_delta.png app/art_ppsspp.png app/art_inds.png \
-                         app/art_retroarch.png app/art_ish.png app/art_itorrent.png \
-                         app/art_utm.png app/art_unc0ver.png
+                         app/art_tube95.png \
+                         app/art_aipocket.png \
+                         app/art_weather95.png \
+                         app/art_wiki95.png \
+                         app/art_radio95.png \
+                         app/art_flappy95.png \
+                         app/art_tetrix95.png \
+                         app/art_game2048.png \
+                         app/art_snake97.png \
+                         app/art_mines95.png \
+                         app/art_arkanoid95.png \
+                         app/art_raydoom95.png \
+                         app/art_space95.png \
+                         app/art_pong95.png \
+                         app/art_paint95.png \
+                         app/art_files95.png \
+                         app/art_discord.png \
+                         app/art_legacytg.png \
+                         app/art_legacygram.png \
+                         app/art_onegram.png \
+                         app/art_reflectogram.png \
+                         app/art_chatgpt_retro.png \
+                         app/art_chatgpt_legacy.png \
+                         app/art_exteria.png \
+                         app/art_bagxml.png \
+                         app/art_inds.png \
+                         app/art_itorrent.png \
+                         app/art_meridian.png \
+                         app/art_pojav.png \
+                         app/art_delta.png \
+                         app/art_ppsspp.png \
+                         app/art_retroarch.png \
+                         app/art_ish.png \
+                         app/art_utm.png
 
 include $(THEOS_MAKE_PATH)/application.mk
