@@ -14,6 +14,7 @@ static NSDate *gHookedEndDate = nil;
 static NSInteger gMissedReads = 0;
 
 static IMP gOrigSetEndDate = NULL;
+static void TimerPoll(void);
 
 #define GlintTLog(fmt, ...) \
     do { if ([GlintPrefs debugEnabled]) \
@@ -35,7 +36,7 @@ static void hook_sbTimerSetEndDate(id self, SEL _cmd, id endDate) {
             gTimerEndDate = nil;
         }
         dispatch_async(dispatch_get_main_queue(), ^{
-            [GlintTimerModule pollTick];
+            TimerPoll();
         });
     } @catch (NSException *e) {
     }
