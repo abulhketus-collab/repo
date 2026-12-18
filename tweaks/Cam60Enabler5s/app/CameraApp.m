@@ -527,9 +527,16 @@ static CGFloat CocxaceClamp(CGFloat v, CGFloat lo, CGFloat hi) {
     [super viewDidLayoutSubviews];
 
     UIEdgeInsets safe = UIEdgeInsetsZero;
-    if (@available(iOS 11.0, *)) {
+    // Runtime safe-area check without @available: the Theos clang-11
+    // toolchain does not link ___isOSVersionAtLeast for @available.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunguarded-availability"
+#pragma clang diagnostic ignored "-Wunguarded-availability-new"
+#pragma clang diagnostic ignored "-Wpartial-availability"
+    if ([self.view respondsToSelector:NSSelectorFromString(@"safeAreaInsets")]) {
         safe = self.view.safeAreaInsets;
     }
+#pragma clang diagnostic pop
     CGFloat W = self.view.bounds.size.width;
     CGFloat H = self.view.bounds.size.height;
 
