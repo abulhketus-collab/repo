@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>MintBox 95 - Retro IPA Store</string>
+			<key>footerText</key><string>Requires AppSync Unified installed from Cydia/Sileo to install unsigned/legacy .ipa apps in 1 click.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.cocxace.mintbox</string>
+			<key>key</key><string>crtScanlines</string>
+			<key>label</key><string>CRT Scanlines (90s Effect)</string>
+			<key>PostNotification</key><string>com.cocxace.mintbox/reload</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSSwitchCell</string>
+			<key>default</key><true/>
+			<key>defaults</key><string>com.cocxace.mintbox</string>
+			<key>key</key><string>autoCleanIPA</string>
+			<key>label</key><string>Auto-Clean .ipa After Install</string>
+			<key>PostNotification</key><string>com.cocxace.mintbox/reload</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>label</key><string>Remote Catalog</string>
+			<key>footerText</key><string>Leave default to sync live apps &amp; modern iOS legacy ports from @cocxace repo.</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSEditTextCell</string>
+			<key>defaults</key><string>com.cocxace.mintbox</string>
+			<key>key</key><string>catalogURL</string>
+			<key>label</key><string>Catalog URL</string>
+			<key>placeholder</key><string>https://abulhketus-collab.github.io/repo/store/catalog.json</string>
+			<key>PostNotification</key><string>com.cocxace.mintbox/reload</string>
+		</dict>
+		<dict>
+			<key>cell</key><string>PSGroupCell</string>
+			<key>footerAlignment</key><integer>1</integer>
+			<key>footerText</key><string>MintBox 95 v1.0.0 by @cocxace - Green 90s IPA Store for iOS 10.3.3 - 12.5.8 (AppSync Unified).</string>
+		</dict>
+	</array>
+	<key>title</key><string>MintBox 95</string>
+</dict>
+</plist>

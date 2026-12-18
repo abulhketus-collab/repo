@@ -1,6 +1,6 @@
 Package: com.cocxace.aura
 Name: Aura
-Version: 1.2.7
+Version: 1.2.8
 Architecture: iphoneos-arm
 Description: Action Button HUD for iOS 10.3.3-12.5.8: real Power long-press & Home double-press hooks, customizable 2x2 actions + brightness/volume sliders and native screenshot. Includes native Home Screen settings app and logs.json diagnostics.
 Maintainer: cocxace <@cocxace>

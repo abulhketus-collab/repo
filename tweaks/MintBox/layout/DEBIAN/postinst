@@ -1,0 +1,11 @@
+#!/bin/sh
+chmod 755 /Applications/MintBox.app/MintBox >/dev/null 2>&1 || true
+mkdir -p /var/mobile/Media/Downloads/MintBox >/dev/null 2>&1 || true
+chown -R mobile:mobile /var/mobile/Media/Downloads/MintBox >/dev/null 2>&1 || true
+chmod 755 /var/mobile/Media/Downloads/MintBox >/dev/null 2>&1 || true
+if [ -x /usr/bin/uicache ]; then
+    /usr/bin/uicache -a >/dev/null 2>&1 || /usr/bin/uicache >/dev/null 2>&1
+else
+    uicache >/dev/null 2>&1 || true
+fi
+exit 0

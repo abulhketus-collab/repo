@@ -4,6 +4,7 @@
 #import "GlintPowerObserver.h"
 #import <QuartzCore/QuartzCore.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import "CocxaceSoftSound.h"
 #import <math.h>
 #import <os/log.h>
 #import "CocxaceLog.h"
@@ -954,7 +955,7 @@ static GlintWindow *_sharedWindow = nil;
 - (void)handleTap:(UITapGestureRecognizer *)g {
     if (!_isShown) return;
     if ([GlintPrefs boolForKey:@"glintHapticOnTap" defaultValue:YES]) {
-        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
+        CocxacePlaySoftGlintTap();
     }
     if (_isIdleMode) {
         if (!_isExpanded) {

@@ -85,7 +85,6 @@
 }
 
 - (void)presentHUD {
-    AudioServicesPlaySystemSound(1519);
     self.brightnessSlider.value = [UIScreen mainScreen].brightness;
     self.containerView.transform = CGAffineTransformMakeScale(0.7, 0.7);
     self.containerView.alpha = 0.0;
@@ -112,7 +111,6 @@
 }
 
 - (void)actionTapped:(UIButton *)btn {
-    AudioServicesPlaySystemSound(1519);
     switch (btn.tag) {
         case 100: [self toggleTorch]; break;
         case 101: [[UIApplication sharedApplication] openURL:[NSURL URLWithString:@"camera:"] options:@{} completionHandler:nil]; break;

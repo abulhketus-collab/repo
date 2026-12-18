@@ -9,6 +9,7 @@
 #import <objc/message.h>
 #import <QuartzCore/QuartzCore.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import "CocxaceSoftSound.h"
 #import <AVFoundation/AVFoundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <os/log.h>
@@ -101,7 +102,7 @@ static BOOL AuraShouldYieldToAB12(void) {
 }
 
 static void AuraTapBuzz(void) {
-    if (AuraHaptics()) AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
+    if (AuraHaptics()) CocxacePlaySoftAuraTap();
 }
 
 static BOOL AuraShouldSuppressHUD(void) {

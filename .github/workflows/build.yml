@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tweak: [Glint, ActionButton12, Aura, Echo, Volt, Lumina, Cam60Enabler5s]
+        tweak: [Glint, ActionButton12, Aura, Echo, Volt, Lumina, Cam60Enabler5s, MintBox]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -79,6 +79,7 @@ jobs:
       - name: Build ${{ matrix.tweak }}
         run: |
           cd "tweaks/${{ matrix.tweak }}"
+          chmod 755 layout/DEBIAN/postinst 2>/dev/null || true
           make clean package FINALPACKAGE=1 THEOS_PACKAGE_COMPRESSION=gzip THEOS_PACKAGE_FORMAT=gnu
           mkdir -p ../../debs-new
           cp -v ./packages/*.deb ../../debs-new/

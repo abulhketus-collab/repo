@@ -60,7 +60,7 @@ static void GlintBootstrapRuntime(BOOL showGreeting) {
         GlintRunStep(@"timer-module", ^{ [GlintTimerModule install]; });
         if (showGreeting) {
             GlintRunStep(@"greeting", ^{
-                GlintShowBanner(@"glint-greeting", @"Glint 1.3.0", @"Dynamic Island active", 3.5);
+                GlintShowBanner(@"glint-greeting", @"Glint 1.3.1", @"Dynamic Island active", 3.5);
             });
         }
         CocxaceLog(@"Glint", @"info", @"startup", @"island ready on iOS %@", [[UIDevice currentDevice] systemVersion]);

@@ -1,5 +1,5 @@
 // Cam60 Camera - standalone camera app bundled with Cam60Enabler5s.
-// v1.0.8: full-resolution photo pipeline + hidden Auto AI + rotary zoom dial.
+// v1.0.9: rock-solid crash-free AVFoundation pipeline + hidden Auto AI + rotary zoom dial.
 //  - Photo mode selects the highest-resolution still format + high-resolution
 //    still output (full 8 MP on iPhone 5s), then CoreImage Auto AI tunes
 //    exposure / white balance / style per shot and saves a full-res JPEG ~0.97
@@ -405,8 +405,23 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
                                              selector:@selector(subjectAreaDidChange:)
                                                  name:AVCaptureDeviceSubjectAreaDidChangeNotification
                                                object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(sessionRuntimeError:)
+                                                 name:AVCaptureSessionRuntimeErrorNotification
+                                               object:nil];
     CocxaceLog(@"Cam60", @"info", @"launch", @"Cam60 camera app opened on iOS %@", [[UIDevice currentDevice] systemVersion]);
     [self requestAccessAndStart];
+}
+
+- (void)sessionRuntimeError:(NSNotification *)note {
+    NSError *err = note.userInfo[AVCaptureSessionErrorKey];
+    CocxaceLog(@"Cam60", @"error", @"session", @"runtime error: %@", err ?: @"unknown");
+    dispatch_async(self.sessionQueue, ^{
+        AVCaptureSession *s = self.session;
+        if (s && !s.isRunning) {
+            @try { [s startRunning]; } @catch (NSException *e) {}
+        }
+    });
 }
 
 - (void)dealloc {
@@ -869,8 +884,45 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
     return chosen;
 }
 
+- (void)applyISPDefaultsToDevice:(AVCaptureDevice *)device {
+    if (!device) return;
+    NSError *error = nil;
+    if (![device lockForConfiguration:&error]) {
+        return;
+    }
+    @try {
+        if ([device isFocusModeSupported:AVCaptureFocusModeContinuousAutoFocus]) {
+            device.focusMode = AVCaptureFocusModeContinuousAutoFocus;
+        }
+        if ([device isExposureModeSupported:AVCaptureExposureModeContinuousAutoExposure]) {
+            device.exposureMode = AVCaptureExposureModeContinuousAutoExposure;
+        }
+        if ([device isWhiteBalanceModeSupported:AVCaptureWhiteBalanceModeContinuousAutoWhiteBalance]) {
+            device.whiteBalanceMode = AVCaptureWhiteBalanceModeContinuousAutoWhiteBalance;
+        }
+        if ([device respondsToSelector:@selector(setSubjectAreaChangeMonitoringEnabled:)]) {
+            device.subjectAreaChangeMonitoringEnabled = YES;
+        }
+        if ([device respondsToSelector:@selector(isLowLightBoostSupported)] && device.isLowLightBoostSupported &&
+            [device respondsToSelector:@selector(setAutomaticallyEnablesLowLightBoostWhenAvailable:)]) {
+            device.automaticallyEnablesLowLightBoostWhenAvailable = YES;
+        }
+    } @catch (NSException *e) {
+        CocxaceLog(@"Cam60", @"error", @"isp", @"applyISPDefaults failed: %@", e);
+    }
+    [device unlockForConfiguration];
+}
+
 - (void)applyFormatToDevice:(AVCaptureDevice *)device forMode:(CocxaceCaptureMode)mode {
     if (!device) return;
+    if (mode == CocxaceCaptureModePhoto) {
+        // Photo mode uses AVCaptureSessionPresetPhoto so the Apple ISP automatically
+        // chooses the full 8 MP sensor still format, optical/digital stabilization,
+        // and unrestricted low-light shutter times without conflicting with video outputs.
+        [self applyISPDefaultsToDevice:device];
+        return;
+    }
+
     NSError *error = nil;
     if (![device lockForConfiguration:&error]) {
         CocxaceLog(@"Cam60", @"error", @"format", @"lock failed: %@", error ?: @"unknown");
@@ -878,9 +930,7 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
     }
     @try {
         int requestedFPS = 30;
-        AVCaptureDeviceFormat *chosen = (mode == CocxaceCaptureModeVideo)
-            ? [self bestVideoFormatForDevice:device targetFPS:&requestedFPS]
-            : [self bestStillFormatForDevice:device];
+        AVCaptureDeviceFormat *chosen = [self bestVideoFormatForDevice:device targetFPS:&requestedFPS];
         if (chosen && device.activeFormat != chosen) {
             device.activeFormat = chosen;
         }
@@ -890,13 +940,8 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
         for (AVFrameRateRange *range in active.videoSupportedFrameRateRanges) {
             if (range.maxFrameRate > maxFps) maxFps = range.maxFrameRate;
         }
-        int fps = 0;
-        if (mode == CocxaceCaptureModeVideo) {
-            fps = requestedFPS;
-            if (fps <= 0) fps = (maxFps >= 59.0) ? 60 : ((maxFps >= 29.0) ? 30 : 0);
-        } else if (maxFps >= 29.0) {
-            fps = 30;
-        }
+        int fps = requestedFPS;
+        if (fps <= 0) fps = (maxFps >= 59.0) ? 60 : ((maxFps >= 29.0) ? 30 : 0);
 
         BOOL supported = NO;
         if (fps > 0) {
@@ -912,7 +957,6 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
             device.activeVideoMaxFrameDuration = CMTimeMake(1, fps);
         }
 
-        // Hardware ISP continuous autofocus / auto-exposure / AWB + low-light boost.
         if ([device isFocusModeSupported:AVCaptureFocusModeContinuousAutoFocus]) {
             device.focusMode = AVCaptureFocusModeContinuousAutoFocus;
         }
@@ -931,18 +975,65 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
         }
 
         CMVideoDimensions dims = CMVideoFormatDescriptionGetDimensions(active.formatDescription);
-        CocxaceLog(@"Cam60", @"info", @"format", @"mode=%@ format=%dx%d fps=%d maxFps=%.0f",
-                   mode == CocxaceCaptureModeVideo ? @"video" : @"photo", dims.width, dims.height, fps, maxFps);
+        CocxaceLog(@"Cam60", @"info", @"format", @"mode=video format=%dx%d fps=%d maxFps=%.0f",
+                   dims.width, dims.height, fps, maxFps);
     } @catch (NSException *e) {
         CocxaceLog(@"Cam60", @"error", @"format", @"apply failed: %@", e);
     }
     [device unlockForConfiguration];
 }
 
+// Must be called on sessionQueue (or before session starts running).
+- (void)configureSession:(AVCaptureSession *)session
+                  device:(AVCaptureDevice *)device
+                 forMode:(CocxaceCaptureMode)mode {
+    if (!session || !device) return;
+    @try {
+        [session beginConfiguration];
+        if (mode == CocxaceCaptureModePhoto) {
+            if (self.movieOutput && [session.outputs containsObject:self.movieOutput]) {
+                [session removeOutput:self.movieOutput];
+            }
+            if ([session canSetSessionPreset:AVCaptureSessionPresetPhoto]) {
+                session.sessionPreset = AVCaptureSessionPresetPhoto;
+            } else if ([session canSetSessionPreset:AVCaptureSessionPresetHigh]) {
+                session.sessionPreset = AVCaptureSessionPresetHigh;
+            }
+            if (self.stillOutput && ![session.outputs containsObject:self.stillOutput] && [session canAddOutput:self.stillOutput]) {
+                [session addOutput:self.stillOutput];
+            }
+            [self applyISPDefaultsToDevice:device];
+        } else {
+            if (self.stillOutput && [session.outputs containsObject:self.stillOutput]) {
+                [session removeOutput:self.stillOutput];
+            }
+            if ([session canSetSessionPreset:AVCaptureSessionPresetInputPriority]) {
+                session.sessionPreset = AVCaptureSessionPresetInputPriority;
+            } else if ([session canSetSessionPreset:AVCaptureSessionPresetHigh]) {
+                session.sessionPreset = AVCaptureSessionPresetHigh;
+            }
+            if (self.movieOutput && ![session.outputs containsObject:self.movieOutput] && [session canAddOutput:self.movieOutput]) {
+                [session addOutput:self.movieOutput];
+            }
+            [self applyFormatToDevice:device forMode:CocxaceCaptureModeVideo];
+        }
+        [session commitConfiguration];
+    } @catch (NSException *e) {
+        CocxaceLog(@"Cam60", @"error", @"session", @"configureSession exception: %@", e);
+        @try { [session commitConfiguration]; } @catch (NSException *ignored) {}
+    }
+}
+
 - (void)updateFPSLabel:(AVCaptureDevice *)device {
     if (self.captureMode == CocxaceCaptureModePhoto) {
         if (device && device.activeFormat) {
-            CMVideoDimensions dims = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription);
+            CMVideoDimensions dims = {0, 0};
+            if ([device.activeFormat respondsToSelector:@selector(highResolutionStillImageDimensions)]) {
+                dims = device.activeFormat.highResolutionStillImageDimensions;
+            }
+            if (dims.width <= 0 || dims.height <= 0) {
+                dims = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription);
+            }
             double mp = ((double)dims.width * (double)dims.height) / 1000000.0;
             NSString *label = (mp >= 2.0) ? [NSString stringWithFormat:@"%.0fMP MAX", mp]
                                           : [NSString stringWithFormat:@"%.1fMP", mp];
@@ -984,7 +1075,13 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
     AVCaptureDevice *device = self.videoDevice;
     if (!device) return;
     if (self.captureMode == CocxaceCaptureModePhoto) {
-        CMVideoDimensions dims = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription);
+        CMVideoDimensions dims = {0, 0};
+        if (device.activeFormat && [device.activeFormat respondsToSelector:@selector(highResolutionStillImageDimensions)]) {
+            dims = device.activeFormat.highResolutionStillImageDimensions;
+        }
+        if (dims.width <= 0 || dims.height <= 0) {
+            dims = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription);
+        }
         [self showStatus:[NSString stringWithFormat:@"Photo %dx%d Full Res", dims.width, dims.height]];
         return;
     }
@@ -999,12 +1096,14 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
     }
     NSInteger count = has120 ? 4 : 3;
     self.videoPresetMode = (self.videoPresetMode + 1) % count;
-    [self reconfigureDeviceForCurrentMode];
-
-    CMVideoDimensions dims = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription);
-    double seconds = CMTimeGetSeconds(device.activeVideoMinFrameDuration);
-    double actualFps = (seconds > 0.0) ? (1.0 / seconds) : 30.0;
-    [self showStatus:[NSString stringWithFormat:@"%dp · %.0f FPS", dims.height, actualFps]];
+    [self reconfigureDeviceForCurrentModeWithCompletion:^{
+        AVCaptureDevice *dev = self.videoDevice;
+        if (!dev || !dev.activeFormat) return;
+        CMVideoDimensions dims = CMVideoFormatDescriptionGetDimensions(dev.activeFormat.formatDescription);
+        double seconds = CMTimeGetSeconds(dev.activeVideoMinFrameDuration);
+        double actualFps = (seconds > 0.0) ? (1.0 / seconds) : 30.0;
+        [self showStatus:[NSString stringWithFormat:@"%dp · %.0f FPS", dims.height, actualFps]];
+    }];
 }
 
 - (void)subjectAreaDidChange:(NSNotification *)note {
@@ -1030,84 +1129,121 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
         return;
     }
 
-    AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-    if (!device) {
-        self.messageLabel.text = @"No camera is available on this device.";
-        CocxaceLog(@"Cam60", @"error", @"camera", @"no camera device");
-        return;
-    }
+    __weak CocxaceCameraViewController *weakSelf = self;
+    dispatch_async(self.sessionQueue, ^{
+        CocxaceCameraViewController *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf.sessionConfigured) return;
 
-    NSError *error = nil;
-    AVCaptureDeviceInput *input = [AVCaptureDeviceInput deviceInputWithDevice:device error:&error];
-    if (!input) {
-        self.messageLabel.text = [NSString stringWithFormat:@"Camera could not start: %@", error.localizedDescription ?: @"unknown error"];
-        CocxaceLog(@"Cam60", @"error", @"camera", @"input failed: %@", error ?: @"unknown");
-        return;
-    }
+        @try {
+            AVCaptureDevice *device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+            if (!device) {
+                CocxaceLog(@"Cam60", @"error", @"camera", @"no camera device");
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    strongSelf.messageLabel.text = @"No camera is available on this device.";
+                });
+                return;
+            }
 
-    AVCaptureSession *session = [[AVCaptureSession alloc] init];
-    session.sessionPreset = AVCaptureSessionPreset1280x720;
-    if (![session canAddInput:input]) {
-        self.messageLabel.text = @"Camera could not start: input rejected.";
-        CocxaceLog(@"Cam60", @"error", @"camera", @"session rejected video input");
-        return;
-    }
-    [session addInput:input];
+            NSError *error = nil;
+            AVCaptureDeviceInput *input = [AVCaptureDeviceInput deviceInputWithDevice:device error:&error];
+            if (!input) {
+                CocxaceLog(@"Cam60", @"error", @"camera", @"input failed: %@", error ?: @"unknown");
+                NSString *msg = [NSString stringWithFormat:@"Camera could not start: %@", error.localizedDescription ?: @"unknown error"];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    strongSelf.messageLabel.text = msg;
+                });
+                return;
+            }
 
-    AVCaptureStillImageOutput *still = [[AVCaptureStillImageOutput alloc] init];
-    // High-quality JPEG intermediate; the capture pipeline decodes it at full
-    // resolution, applies Auto AI + sharpening and writes the final JPEG 0.97.
-    still.outputSettings = @{ AVVideoCodecKey : AVVideoCodecJPEG,
-                              AVVideoQualityKey : @0.97 };
-    if ([still respondsToSelector:@selector(setHighResolutionStillImageOutputEnabled:)]) {
-        still.highResolutionStillImageOutputEnabled = YES;
-    }
-    if ([still respondsToSelector:@selector(setAutomaticallyEnablesStillImageStabilizationWhenAvailable:)]) {
-        still.automaticallyEnablesStillImageStabilizationWhenAvailable = YES;
-    }
-    if ([session canAddOutput:still]) {
-        [session addOutput:still];
-    } else {
-        CocxaceLog(@"Cam60", @"error", @"camera", @"still image output rejected");
-    }
+            AVCaptureSession *session = [[AVCaptureSession alloc] init];
+            [session beginConfiguration];
+            if ([session canSetSessionPreset:AVCaptureSessionPresetPhoto]) {
+                session.sessionPreset = AVCaptureSessionPresetPhoto;
+            } else if ([session canSetSessionPreset:AVCaptureSessionPresetHigh]) {
+                session.sessionPreset = AVCaptureSessionPresetHigh;
+            }
+            if (![session canAddInput:input]) {
+                [session commitConfiguration];
+                CocxaceLog(@"Cam60", @"error", @"camera", @"session rejected video input");
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    strongSelf.messageLabel.text = @"Camera could not start: input rejected.";
+                });
+                return;
+            }
+            [session addInput:input];
 
-    AVCaptureMovieFileOutput *movie = [[AVCaptureMovieFileOutput alloc] init];
-    if ([session canAddOutput:movie]) {
-        [session addOutput:movie];
-    } else {
-        CocxaceLog(@"Cam60", @"error", @"camera", @"movie output rejected");
-    }
+            // IMPORTANT: AVCaptureStillImageOutput on iOS 10-12 ONLY allows AVVideoCodecKey
+            // (passing AVVideoQualityKey throws NSInvalidArgumentException!). Final 0.97 JPEG
+            // encoding is performed in CocxaceEnhanceCapturedJPEG via ImageIO.
+            AVCaptureStillImageOutput *still = [[AVCaptureStillImageOutput alloc] init];
+            still.outputSettings = @{ AVVideoCodecKey : AVVideoCodecJPEG };
+            if ([still respondsToSelector:@selector(setHighResolutionStillImageOutputEnabled:)]) {
+                still.highResolutionStillImageOutputEnabled = YES;
+            }
+            if ([still respondsToSelector:@selector(setAutomaticallyEnablesStillImageStabilizationWhenAvailable:)]) {
+                still.automaticallyEnablesStillImageStabilizationWhenAvailable = YES;
+            }
 
-    // iOS 10 + input priority keeps our manual format instead of letting the
-    // 1280x720 preset override it. Photo mode -> max still format (8 MP);
-    // Video mode -> 1080p60 format.
-    session.sessionPreset = AVCaptureSessionPresetInputPriority;
-    [self applyFormatToDevice:device forMode:self.captureMode];
+            AVCaptureMovieFileOutput *movie = [[AVCaptureMovieFileOutput alloc] init];
 
-    self.videoDevice = device;
-    self.videoInput = input;
-    self.stillOutput = still;
-    self.movieOutput = movie;
-    self.session = session;
-    self.previewLayer.session = session;
-    self.sessionConfigured = YES;
-    self.messageLabel.text = @"";
-    self.currentZoom = 1.0;
-    self.baseZoom = 1.0;
+            strongSelf.videoDevice = device;
+            strongSelf.videoInput = input;
+            strongSelf.stillOutput = still;
+            strongSelf.movieOutput = movie;
+            strongSelf.session = session;
 
-    [self updateFPSLabel:device];
-    [self rebuildZoomPills];
-    [self updateTopControls];
-    CocxaceLog(@"Cam60", @"info", @"camera", @"session ready (still=%d movie=%d)", still != nil ? 1 : 0, movie != nil ? 1 : 0);
-    [self runSession];
+            if (strongSelf.captureMode == CocxaceCaptureModePhoto) {
+                if ([session canAddOutput:still]) {
+                    [session addOutput:still];
+                }
+                [strongSelf applyISPDefaultsToDevice:device];
+            } else {
+                if ([session canSetSessionPreset:AVCaptureSessionPresetInputPriority]) {
+                    session.sessionPreset = AVCaptureSessionPresetInputPriority;
+                }
+                if ([session canAddOutput:movie]) {
+                    [session addOutput:movie];
+                }
+                [strongSelf applyFormatToDevice:device forMode:CocxaceCaptureModeVideo];
+            }
+            [session commitConfiguration];
+
+            strongSelf.sessionConfigured = YES;
+            CocxaceLog(@"Cam60", @"info", @"camera", @"session configured (mode=%ld)", (long)strongSelf.captureMode);
+
+            dispatch_async(dispatch_get_main_queue(), ^{
+                strongSelf.previewLayer.session = session;
+                strongSelf.messageLabel.text = @"";
+                strongSelf.currentZoom = 1.0;
+                strongSelf.baseZoom = 1.0;
+                [strongSelf updateFPSLabel:device];
+                [strongSelf rebuildZoomPills];
+                [strongSelf updateTopControls];
+            });
+
+            if (!session.isRunning) {
+                [session startRunning];
+            }
+            CocxaceLog(@"Cam60", @"info", @"camera", @"session running");
+        } @catch (NSException *e) {
+            CocxaceLog(@"Cam60", @"error", @"camera", @"startSession exception: %@", e);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                strongSelf.messageLabel.text = @"Camera initialization failed. Please reopen Cam60.";
+            });
+        }
+    });
 }
 
 - (void)runSession {
     AVCaptureSession *session = self.session;
     if (!session) return;
     dispatch_async(self.sessionQueue, ^{
-        if (!session.isRunning) {
-            [session startRunning];
+        @try {
+            if (!session.isRunning) {
+                [session startRunning];
+            }
+        } @catch (NSException *e) {
+            CocxaceLog(@"Cam60", @"error", @"camera", @"startRunning exception: %@", e);
         }
     });
 }
@@ -1134,48 +1270,64 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
     }
 
     dispatch_async(self.sessionQueue, ^{
-        AVCaptureSession *s = self.session;
-        AVCaptureDeviceInput *oldInput = self.videoInput;
-        if (!s) return;
-        [s beginConfiguration];
-        if (oldInput) [s removeInput:oldInput];
-        [self applyFormatToDevice:newDevice forMode:self.captureMode];
-        NSError *error = nil;
-        AVCaptureDeviceInput *newInput = [AVCaptureDeviceInput deviceInputWithDevice:newDevice error:&error];
-        BOOL added = NO;
-        if (newInput && [s canAddInput:newInput]) {
-            [s addInput:newInput];
-            added = YES;
-        }
-        if (!added && oldInput && [s canAddInput:oldInput]) {
-            [s addInput:oldInput];
-        }
-        [s commitConfiguration];
-
-        if (added) {
-            NSError *zoomError = nil;
-            if ([newDevice lockForConfiguration:&zoomError]) {
-                newDevice.videoZoomFactor = 1.0;
-                [newDevice unlockForConfiguration];
+        @try {
+            AVCaptureSession *s = self.session;
+            AVCaptureDeviceInput *oldInput = self.videoInput;
+            if (!s) return;
+            [s beginConfiguration];
+            if (oldInput) [s removeInput:oldInput];
+            NSError *error = nil;
+            AVCaptureDeviceInput *newInput = [AVCaptureDeviceInput deviceInputWithDevice:newDevice error:&error];
+            BOOL added = NO;
+            if (newInput && [s canAddInput:newInput]) {
+                [s addInput:newInput];
+                added = YES;
             }
-        }
-
-        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!added && oldInput && [s canAddInput:oldInput]) {
+                [s addInput:oldInput];
+            }
             if (added) {
-                self.videoInput = newInput;
-                self.videoDevice = newDevice;
-                self.currentZoom = 1.0;
-                self.baseZoom = 1.0;
-                self.torchOn = NO;
-                [self updateFPSLabel:newDevice];
-                [self rebuildZoomPills];
-                [self updateTopControls];
-                CocxaceLog(@"Cam60", @"info", @"camera", @"switched to %@ camera", newDevice.position == AVCaptureDevicePositionFront ? @"front" : @"back");
-            } else {
-                CocxaceLog(@"Cam60", @"error", @"camera", @"switch failed: %@", error ?: @"unknown");
-                [self showStatus:@"Could not switch camera"];
+                if (self.captureMode == CocxaceCaptureModePhoto) {
+                    if ([s canSetSessionPreset:AVCaptureSessionPresetPhoto]) {
+                        s.sessionPreset = AVCaptureSessionPresetPhoto;
+                    }
+                    [self applyISPDefaultsToDevice:newDevice];
+                } else {
+                    if ([s canSetSessionPreset:AVCaptureSessionPresetInputPriority]) {
+                        s.sessionPreset = AVCaptureSessionPresetInputPriority;
+                    }
+                    [self applyFormatToDevice:newDevice forMode:CocxaceCaptureModeVideo];
+                }
             }
-        });
+            [s commitConfiguration];
+
+            if (added) {
+                NSError *zoomError = nil;
+                if ([newDevice lockForConfiguration:&zoomError]) {
+                    newDevice.videoZoomFactor = 1.0;
+                    [newDevice unlockForConfiguration];
+                }
+            }
+
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (added) {
+                    self.videoInput = newInput;
+                    self.videoDevice = newDevice;
+                    self.currentZoom = 1.0;
+                    self.baseZoom = 1.0;
+                    self.torchOn = NO;
+                    [self updateFPSLabel:newDevice];
+                    [self rebuildZoomPills];
+                    [self updateTopControls];
+                    CocxaceLog(@"Cam60", @"info", @"camera", @"switched to %@ camera", newDevice.position == AVCaptureDevicePositionFront ? @"front" : @"back");
+                } else {
+                    CocxaceLog(@"Cam60", @"error", @"camera", @"switch failed: %@", error ?: @"unknown");
+                    [self showStatus:@"Could not switch camera"];
+                }
+            });
+        } @catch (NSException *e) {
+            CocxaceLog(@"Cam60", @"error", @"camera", @"toggleCamera exception: %@", e);
+        }
     });
 }
 
@@ -1324,26 +1476,42 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
     }
 }
 
-// Photo mode uses the 8 MP still format; video mode uses 1080p60. Called on
-// the main thread when the user switches PHOTO/VIDEO tabs.
+// Photo mode uses AVCaptureSessionPresetPhoto (8 MP still); video mode uses InputPriority (1080p60 / 720p120).
 - (void)reconfigureDeviceForCurrentMode {
+    [self reconfigureDeviceForCurrentModeWithCompletion:nil];
+}
+
+- (void)reconfigureDeviceForCurrentModeWithCompletion:(void (^)(void))completion {
     [self endZoomDialInteraction];
+    AVCaptureSession *session = self.session;
     AVCaptureDevice *device = self.videoDevice;
-    if (!device) return;
-    [self applyFormatToDevice:device forMode:self.captureMode];
-    NSError *error = nil;
-    if ([device lockForConfiguration:&error]) {
-        [device cancelVideoZoomRamp];
-        if (fabs(device.videoZoomFactor - 1.0) > 0.001) {
-            device.videoZoomFactor = 1.0;
-        }
-        [device unlockForConfiguration];
+    if (!session || !device) {
+        if (completion) completion();
+        return;
     }
-    self.currentZoom = 1.0;
-    self.baseZoom = 1.0;
-    [self updateFPSLabel:device];
-    [self rebuildZoomPills];
-    [self updateTopControls];
+    CocxaceCaptureMode mode = self.captureMode;
+    __weak CocxaceCameraViewController *weakSelf = self;
+    dispatch_async(self.sessionQueue, ^{
+        CocxaceCameraViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        [strongSelf configureSession:session device:device forMode:mode];
+        NSError *error = nil;
+        if ([device lockForConfiguration:&error]) {
+            [device cancelVideoZoomRamp];
+            if (fabs(device.videoZoomFactor - 1.0) > 0.001) {
+                device.videoZoomFactor = 1.0;
+            }
+            [device unlockForConfiguration];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            strongSelf.currentZoom = 1.0;
+            strongSelf.baseZoom = 1.0;
+            [strongSelf updateFPSLabel:device];
+            [strongSelf rebuildZoomPills];
+            [strongSelf updateTopControls];
+            if (completion) completion();
+        });
+    });
 }
 
 - (void)handlePinch:(UIPinchGestureRecognizer *)pinch {
@@ -1714,24 +1882,45 @@ static NSData *CocxaceEnhanceCapturedJPEG(NSData *sourceData, NSString **outSumm
                     [strongSelf flash];
                     [strongSelf setThumbnailImage:thumb isVideo:NO];
 
-                    // Store the final full-resolution JPEG as-is (no Photos
-                    // recompression) so the 0.97 quality and 8 MP detail survive.
-                    [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
-                        PHAssetCreationRequest *request = [PHAssetCreationRequest creationRequestForAsset];
-                        [request addResourceWithType:PHAssetResourceTypePhoto data:finalData options:nil];
-                    } completionHandler:^(BOOL success, NSError *saveError) {
-                        if (success) {
-                            CocxaceLog(@"Cam60", @"info", @"photo", @"saved to Photos (full-res JPEG)");
-                        } else {
-                            CocxaceLog(@"Cam60", @"error", @"photo", @"save failed: %@", saveError ?: @"unknown");
-                        }
-                        dispatch_async(dispatch_get_main_queue(), ^{
-                            CocxaceCameraViewController *mainSelf = weakSelf;
-                            if (!mainSelf) return;
-                            mainSelf.isCapturingPhoto = NO;
-                            [mainSelf showStatus:success ? @"Saved to Photos" : @"Could not save photo"];
-                        });
-                    }];
+                    // Request Photos permission cleanly before writing so the first capture never fails.
+                    void (^savePhotoBlock)(void) = ^{
+                        [[PHPhotoLibrary sharedPhotoLibrary] performChanges:^{
+                            PHAssetCreationRequest *request = [PHAssetCreationRequest creationRequestForAsset];
+                            [request addResourceWithType:PHAssetResourceTypePhoto data:finalData options:nil];
+                        } completionHandler:^(BOOL success, NSError *saveError) {
+                            if (success) {
+                                CocxaceLog(@"Cam60", @"info", @"photo", @"saved to Photos (full-res JPEG)");
+                            } else {
+                                CocxaceLog(@"Cam60", @"error", @"photo", @"save failed: %@", saveError ?: @"unknown");
+                            }
+                            dispatch_async(dispatch_get_main_queue(), ^{
+                                CocxaceCameraViewController *mainSelf = weakSelf;
+                                if (!mainSelf) return;
+                                mainSelf.isCapturingPhoto = NO;
+                                [mainSelf showStatus:success ? @"Saved to Photos" : @"Could not save photo"];
+                            });
+                        }];
+                    };
+                    PHAuthorizationStatus phStatus = [PHPhotoLibrary authorizationStatus];
+                    if (phStatus == PHAuthorizationStatusAuthorized) {
+                        savePhotoBlock();
+                    } else if (phStatus == PHAuthorizationStatusNotDetermined) {
+                        [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus newStatus) {
+                            if (newStatus == PHAuthorizationStatusAuthorized) {
+                                savePhotoBlock();
+                            } else {
+                                dispatch_async(dispatch_get_main_queue(), ^{
+                                    CocxaceCameraViewController *mainSelf = weakSelf;
+                                    if (!mainSelf) return;
+                                    mainSelf.isCapturingPhoto = NO;
+                                    [mainSelf showStatus:@"Enable Photos access in Settings"];
+                                });
+                            }
+                        }];
+                    } else {
+                        strongSelf.isCapturingPhoto = NO;
+                        [strongSelf showStatus:@"Enable Photos access in Settings"];
+                    }
                 });
             }
         });

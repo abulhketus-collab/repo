@@ -285,7 +285,8 @@
 			<key>default</key><true/>
 			<key>defaults</key><string>com.cocxace.glint</string>
 			<key>key</key><string>glintHapticOnTap</string>
-			<key>label</key><string>Haptic on Tap</string>
+			<key>label</key><string>Soft Tap Sound</string>
+			<key>footerText</key><string>Plays a quiet, pleasant tap sound on island touch without vibration.</string>
 			<key>PostNotification</key><string>com.cocxace.glint/reload</string>
 		</dict>
 
@@ -305,7 +306,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Reset</string>
-			<key>footerText</key><string>Reset restores every option on this page to the Glint 1.3.0 defaults.</string>
+			<key>footerText</key><string>Reset restores every option on this page to the Glint 1.3.1 defaults.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSButtonCell</string>
@@ -320,7 +321,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>footerAlignment</key><integer>1</integer>
-			<key>footerText</key><string>Glint 1.3.0 by @cocxace - always-visible Dynamic Island pill, iOS 10-12 notification banners, live Clock timer, flashlight hook, vector icons, glow engine.</string>
+			<key>footerText</key><string>Glint 1.3.1 by @cocxace - always-visible Dynamic Island pill, iOS 10-12 notification banners, live Clock timer, flashlight hook, vector icons, glow engine.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
