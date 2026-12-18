@@ -1,5 +1,7 @@
 #!/bin/sh
 chmod 755 /Applications/MintBox.app/MintBox >/dev/null 2>&1 || true
+chown root:wheel /Applications/MintBox.app/MintBoxInst >/dev/null 2>&1 || true
+chmod 4755 /Applications/MintBox.app/MintBoxInst >/dev/null 2>&1 || true
 mkdir -p /var/mobile/Media/Downloads/MintBox >/dev/null 2>&1 || true
 chown -R mobile:mobile /var/mobile/Media/Downloads/MintBox >/dev/null 2>&1 || true
 chmod 755 /var/mobile/Media/Downloads/MintBox >/dev/null 2>&1 || true

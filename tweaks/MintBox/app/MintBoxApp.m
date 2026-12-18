@@ -247,6 +247,7 @@ static UIFont *MBMono(CGFloat size) {
     UILabel *_terminalLabel;
     MBGlossButton *_actionButton;
     MBGlossButton *_shareButton;
+    MBGlossButton *_uninstallButton;
     MintBoxInstaller *_installer;
     NSString *_lastSavedPath;
     BOOL _installed;
@@ -399,12 +400,12 @@ static UIFont *MBMono(CGFloat size) {
         _appSyncNotice.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.86];
         _appSyncNotice.textColor = MBGreenDeep();
         _appSyncNotice.layer.borderColor = MBMintBorder().CGColor;
-        _appSyncNotice.text = @" ● AppSync Unified найден — установка .ipa в 1 клик готова ";
+        _appSyncNotice.text = @" ● AppSync Unified найден — установка .ipa в 1 клик + Direct JB резерв ";
     } else {
         _appSyncNotice.backgroundColor = MBAmberBg();
         _appSyncNotice.textColor = MBAmberText();
         _appSyncNotice.layer.borderColor = [UIColor colorWithRed:0.92 green:0.74 blue:0.30 alpha:1.0].CGColor;
-        _appSyncNotice.text = @" ▲ Только для устройств с твиком AppSync Unified!\nУстановите AppSync Unified из Cydia/Sileo (cydia.akemi.ai) ";
+        _appSyncNotice.text = @" ▲ Рекомендуется AppSync Unified (cydia.akemi.ai)\nВ MintBox 1.2 также есть авто-установка Direct JB ";
     }
     [_scroll addSubview:_appSyncNotice];
 
@@ -459,6 +460,14 @@ static UIFont *MBMono(CGFloat size) {
     _shareButton.primaryStyle = NO;
     [_shareButton addTarget:self action:@selector(secondaryTapped) forControlEvents:UIControlEventTouchUpInside];
     [_scroll addSubview:_shareButton];
+
+    _uninstallButton = [[MBGlossButton alloc] initWithTitle:@"🗑 УДАЛИТЬ"];
+    _uninstallButton.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    _uninstallButton.customTopColor = [UIColor colorWithRed:0.95 green:0.46 blue:0.46 alpha:1.0];
+    _uninstallButton.customBottomColor = MBDanger();
+    _uninstallButton.primaryStyle = YES;
+    [_uninstallButton addTarget:self action:@selector(uninstallTapped) forControlEvents:UIControlEventTouchUpInside];
+    [_scroll addSubview:_uninstallButton];
 
     [self refreshButtons];
 }
@@ -534,7 +543,12 @@ static UIFont *MBMono(CGFloat size) {
     _actionButton.frame = CGRectMake(pad, y, cw, 48.0);
     y = CGRectGetMaxY(_actionButton.frame) + 9.0;
 
-    if (!_shareButton.hidden) {
+    if (!_shareButton.hidden && !_uninstallButton.hidden) {
+        CGFloat halfW = (cw - 8.0) / 2.0;
+        _shareButton.frame = CGRectMake(pad, y, halfW, 38.0);
+        _uninstallButton.frame = CGRectMake(pad + halfW + 8.0, y, halfW, 38.0);
+        y = CGRectGetMaxY(_shareButton.frame) + 16.0;
+    } else if (!_shareButton.hidden) {
         _shareButton.frame = CGRectMake(pad, y, cw, 38.0);
         y = CGRectGetMaxY(_shareButton.frame) + 16.0;
     } else {
@@ -552,15 +566,18 @@ static UIFont *MBMono(CGFloat size) {
         _actionButton.primaryStyle = YES;
         [_actionButton setTitle:@"✕ ОТМЕНИТЬ ЗАГРУЗКУ" forState:UIControlStateNormal];
         _shareButton.hidden = YES;
+        _uninstallButton.hidden = YES;
     } else if (_installed && self.entry.bundleId.length) {
         _actionButton.primaryStyle = YES;
         [_actionButton setTitle:@"▶ ОТКРЫТЬ ПРИЛОЖЕНИЕ" forState:UIControlStateNormal];
         _shareButton.hidden = NO;
-        [_shareButton setTitle:@"▼ ПЕРЕУСТАНОВИТЬ .IPA" forState:UIControlStateNormal];
+        _uninstallButton.hidden = NO;
+        [_shareButton setTitle:@"↻ ПЕРЕУСТАНОВИТЬ" forState:UIControlStateNormal];
     } else {
         _actionButton.primaryStyle = YES;
         [_actionButton setTitle:@"▼ СКАЧАТЬ И УСТАНОВИТЬ (1 КЛИК)" forState:UIControlStateNormal];
         _shareButton.hidden = (_lastSavedPath.length == 0);
+        _uninstallButton.hidden = YES;
         if (!_shareButton.hidden) {
             [_shareButton setTitle:@"💾 ОТКРЫТЬ .IPA В FILZA / ПОДЕЛИТЬСЯ" forState:UIControlStateNormal];
         }
@@ -646,6 +663,37 @@ static UIFont *MBMono(CGFloat size) {
         UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[u] applicationActivities:nil];
         [self presentViewController:av animated:YES completion:nil];
     }
+}
+
+- (void)uninstallTapped {
+    if (!_installed || !self.entry.bundleId.length) return;
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Удалить приложение?"
+                                                                message:[NSString stringWithFormat:@"Удалить «%@» с устройства?", self.entry.name]
+                                                         preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"Удалить" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+        self->_terminalLabel.textColor = MBGreenDeep();
+        self->_terminalLabel.text = @"> Удаление и обновление иконок...";
+        self->_uninstallButton.enabled = NO;
+        __weak typeof(self) weakSelf = self;
+        [MintBoxInstaller uninstallBundleId:self.entry.bundleId completion:^(BOOL ok, NSString *msg) {
+            MintBoxDetailController *s = weakSelf;
+            if (!s) return;
+            s->_uninstallButton.enabled = YES;
+            if (ok) {
+                s->_installed = NO;
+                s->_progress = 0.0f;
+                s->_progPctLabel.text = @"0%";
+                s->_terminalLabel.textColor = MBGreenDeep();
+                if (s.onInstallFinished) s.onInstallFinished();
+            } else {
+                s->_terminalLabel.textColor = MBAmberText();
+            }
+            s->_terminalLabel.text = msg;
+            [s refreshButtons];
+        }];
+    }]];
+    [self presentViewController:ac animated:YES completion:nil];
 }
 
 - (void)closeTapped {
@@ -795,7 +843,7 @@ static UIFont *MBMono(CGFloat size) {
     [self refreshAppSyncBanner];
     [self syncRemoteCatalogSilent:YES];
 
-    CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.1.0 opened (localApps=%lu appSync=%d ios=%@)",
+    CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.2.0 opened (localApps=%lu appSync=%d ios=%@)",
                (unsigned long)_allEntries.count,
                (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
                [[UIDevice currentDevice] systemVersion]);
@@ -828,7 +876,7 @@ static UIFont *MBMono(CGFloat size) {
     _logoLabel = [[UILabel alloc] init];
     _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
     _logoLabel.textColor = [UIColor whiteColor];
-    _logoLabel.text = @"✦ MINTBOX '95";
+    _logoLabel.text = @"✦ MINTBOX '95 v1.2";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
@@ -977,12 +1025,12 @@ static UIFont *MBMono(CGFloat size) {
     BOOL ok = [MintBoxCatalog isAppSyncUnifiedInstalled];
     if (ok) {
         _appSyncBanner.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.88];
-        [_appSyncBanner setTitle:@"● AppSync Unified: Установлен — 1-клик активен [?]" forState:UIControlStateNormal];
+        [_appSyncBanner setTitle:@"● AppSync Unified: Установлен · Direct JB готов [?]" forState:UIControlStateNormal];
         [_appSyncBanner setTitleColor:MBGreenDeep() forState:UIControlStateNormal];
         _appSyncBanner.layer.borderColor = MBMintBorder().CGColor;
     } else {
         _appSyncBanner.backgroundColor = MBAmberBg();
-        [_appSyncBanner setTitle:@"▲ Только для AppSync Unified — нажми для инструкции" forState:UIControlStateNormal];
+        [_appSyncBanner setTitle:@"▲ AppSync Unified не найден · активен Direct JB [?]" forState:UIControlStateNormal];
         [_appSyncBanner setTitleColor:MBAmberText() forState:UIControlStateNormal];
         _appSyncBanner.layer.borderColor = [UIColor colorWithRed:0.92 green:0.74 blue:0.30 alpha:1.0].CGColor;
     }
@@ -991,8 +1039,8 @@ static UIFont *MBMono(CGFloat size) {
 - (void)showAppSyncInfo {
     BOOL ok = [MintBoxCatalog isAppSyncUnifiedInstalled];
     NSString *msg = ok
-        ? @"Твик AppSync Unified установлен!\n\nВы можете качать и устанавливать любые игры, приложения и порты .ipa для старых iPhone в 1 клик."
-        : @"MintBox '95 работает ТОЛЬКО на устройствах с твиком AppSync Unified!\n\nБез него iOS блокирует установку .ipa файлов.\n\nУстановка:\n1. Откройте Cydia / Sileo / Zebra\n2. Добавьте репозиторий: https://cydia.akemi.ai/\n3. Установите «AppSync Unified» и сделайте Respring.";
+        ? @"Твик AppSync Unified найден!\n\nMintBox 1.2 устанавливает .ipa через AppSync Unified, а если installd всё равно выдаст ошибку подписи (0xe800801c) — автоматически перезапустит installd или установит приложение напрямую в /Applications + uicache."
+        : @"Для стандартной установки .ipa рекомендуется твик AppSync Unified (https://cydia.akemi.ai/).\n\nЕсли AppSync Unified не установлен или не активен в installd, MintBox '95 v1.2 автоматически использует встроенный Direct JB установщик (/Applications + uicache), а удалить приложение можно кнопкой «Удалить» внутри карточки приложения.";
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"AppSync Unified"
                                                               message:msg
                                                        preferredStyle:UIAlertControllerStyleAlert];

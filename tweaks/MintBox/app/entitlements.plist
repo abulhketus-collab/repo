@@ -2,9 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>application-identifier</key>
+	<string>com.cocxace.mintbox</string>
 	<key>platform-application</key>
 	<true/>
 	<key>task_for_pid-allow</key>
+	<true/>
+	<key>get-task-allow</key>
 	<true/>
 	<key>com.apple.private.security.no-container</key>
 	<true/>
@@ -19,12 +23,20 @@
 	<key>com.apple.private.mobileinstall.allowedSPI</key>
 	<array>
 		<string>Install</string>
+		<string>InstallForLaunchServices</string>
 		<string>InstallForQA</string>
 		<string>Uninstall</string>
+		<string>UninstallForLaunchServices</string>
 		<string>Lookup</string>
 		<string>Browse</string>
 		<string>Archive</string>
 		<string>RegisterArchive</string>
+	</array>
+	<key>com.apple.security.exception.mach-lookup.global-name</key>
+	<array>
+		<string>com.apple.mobile.installd</string>
+		<string>com.apple.lsd.mapdb</string>
+		<string>com.apple.lsd.modifydb</string>
 	</array>
 	<key>com.apple.springboard.opensensitiveurl</key>
 	<true/>

@@ -1,6 +1,7 @@
 #import "MintBoxInstaller.h"
 #import "MintBoxCatalog.h"
 #import "MintBoxTLS.h"
+#import "MintBoxZip.h"
 #import "../CocxaceLog.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <UIKit/UIKit.h>
@@ -9,9 +10,10 @@
 #import <sys/stat.h>
 #import <sys/wait.h>
 #import <unistd.h>
-#import <zlib.h>
 
 extern char **environ;
+
+static NSString * const kMintBoxInstHelperPath = @"/Applications/MintBox.app/MintBoxInst";
 
 static NSString *MintBoxDownloadsDir(void) {
     NSFileManager *fm = [NSFileManager defaultManager];
@@ -44,149 +46,6 @@ static BOOL MintBoxAutoCleanIPA(void) {
     return clean;
 }
 
-static uint16_t MBReadLE16(const uint8_t *p) { return (uint16_t)(p[0] | ((uint16_t)p[1] << 8)); }
-static uint32_t MBReadLE32(const uint8_t *p) {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-
-static BOOL MintBoxFileLooksLikeZIP(NSString *path) {
-    NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:path];
-    if (!fh) return NO;
-    NSData *head = [fh readDataOfLength:4];
-    [fh closeFile];
-    if (head.length < 4) return NO;
-    const uint8_t *b = (const uint8_t *)head.bytes;
-    return (b[0] == 'P' && b[1] == 'K' && b[2] == 0x03 && b[3] == 0x04);
-}
-
-// Pure-C zlib IPA extractor: extracts Payload/<App>.app to outExtractDir and returns path to <App>.app.
-// Avoids depending on external /usr/bin/unzip and guarantees iOS 10.3.3 LSApplicationWorkspace compatibility!
-static NSString *MintBoxExtractAppFromIPA(NSString *ipaPath, NSString *extractDir, NSString **outBundleId, NSString **outMinOS) {
-    NSData *zipData = [NSData dataWithContentsOfFile:ipaPath options:NSDataReadingMappedIfSafe error:NULL];
-    if (!zipData || zipData.length < 22) return nil;
-    const uint8_t *bytes = (const uint8_t *)zipData.bytes;
-    size_t len = zipData.length;
-
-    // Locate End of Central Directory (PK\x05\x06)
-    size_t searchStart = (len > 65558) ? (len - 65558) : 0;
-    ssize_t eocdPos = -1;
-    for (ssize_t i = (ssize_t)len - 22; i >= (ssize_t)searchStart; i--) {
-        if (bytes[i] == 'P' && bytes[i+1] == 'K' && bytes[i+2] == 0x05 && bytes[i+3] == 0x06) {
-            eocdPos = i;
-            break;
-        }
-    }
-    if (eocdPos < 0) return nil;
-
-    uint32_t cdSize = MBReadLE32(bytes + eocdPos + 12);
-    uint32_t cdOffset = MBReadLE32(bytes + eocdPos + 16);
-    if ((uint64_t)cdOffset + (uint64_t)cdSize > len) return nil;
-
-    NSFileManager *fm = [NSFileManager defaultManager];
-    [fm removeItemAtPath:extractDir error:NULL];
-    [fm createDirectoryAtPath:extractDir withIntermediateDirectories:YES attributes:nil error:NULL];
-    chmod([extractDir fileSystemRepresentation], 0755);
-
-    NSString *appBundlePath = nil;
-    size_t pos = cdOffset;
-    size_t cdEnd = cdOffset + cdSize;
-
-    while (pos + 46 <= cdEnd) {
-        if (bytes[pos] != 'P' || bytes[pos+1] != 'K' || bytes[pos+2] != 0x01 || bytes[pos+3] != 0x02) break;
-        uint16_t method = MBReadLE16(bytes + pos + 10);
-        uint32_t compSize = MBReadLE32(bytes + pos + 20);
-        uint32_t uncompSize = MBReadLE32(bytes + pos + 24);
-        uint16_t nameLen = MBReadLE16(bytes + pos + 28);
-        uint16_t extraLen = MBReadLE16(bytes + pos + 30);
-        uint16_t commentLen = MBReadLE16(bytes + pos + 32);
-        uint32_t extAttr = MBReadLE32(bytes + pos + 38);
-        uint32_t localOff = MBReadLE32(bytes + pos + 42);
-        if (pos + 46 + nameLen > cdEnd) break;
-
-        NSString *relPath = [[NSString alloc] initWithBytes:(bytes + pos + 46) length:nameLen encoding:NSUTF8StringEncoding];
-        pos += 46 + nameLen + extraLen + commentLen;
-
-        if (!relPath.length || [relPath rangeOfString:@".."].location != NSNotFound) continue;
-        if (![relPath hasPrefix:@"Payload/"]) continue;
-
-        NSArray<NSString *> *parts = [relPath pathComponents];
-        if (parts.count >= 2 && [parts[1] hasSuffix:@".app"] && !appBundlePath) {
-            appBundlePath = [[extractDir stringByAppendingPathComponent:@"Payload"] stringByAppendingPathComponent:parts[1]];
-        }
-
-        NSString *fullDest = [extractDir stringByAppendingPathComponent:relPath];
-        if ([relPath hasSuffix:@"/"]) {
-            [fm createDirectoryAtPath:fullDest withIntermediateDirectories:YES attributes:nil error:NULL];
-            chmod([fullDest fileSystemRepresentation], 0755);
-            continue;
-        }
-
-        if ((uint64_t)localOff + 30 > len) continue;
-        uint16_t lNameLen = MBReadLE16(bytes + localOff + 26);
-        uint16_t lExtraLen = MBReadLE16(bytes + localOff + 28);
-        size_t dataStart = (size_t)localOff + 30 + lNameLen + lExtraLen;
-        if (dataStart + compSize > len) continue;
-
-        NSString *parentDir = [fullDest stringByDeletingLastPathComponent];
-        [fm createDirectoryAtPath:parentDir withIntermediateDirectories:YES attributes:nil error:NULL];
-
-        NSData *outData = nil;
-        if (method == 0) {
-            outData = [NSData dataWithBytes:(bytes + dataStart) length:compSize];
-        } else if (method == 8) {
-            NSMutableData *buf = [NSMutableData dataWithLength:(uncompSize > 0 ? uncompSize : 1)];
-            z_stream strm;
-            memset(&strm, 0, sizeof(strm));
-            strm.next_in = (Bytef *)(bytes + dataStart);
-            strm.avail_in = (uInt)compSize;
-            strm.next_out = (Bytef *)buf.mutableBytes;
-            strm.avail_out = (uInt)buf.length;
-            if (inflateInit2(&strm, -MAX_WBITS) == Z_OK) {
-                int zrc = Z_OK;
-                while (zrc == Z_OK) {
-                    if (strm.avail_out == 0) {
-                        size_t oldLen = buf.length;
-                        [buf increaseLengthBy:65536];
-                        strm.next_out = (Bytef *)buf.mutableBytes + oldLen;
-                        strm.avail_out = 65536;
-                    }
-                    zrc = inflate(&strm, Z_NO_FLUSH);
-                }
-                if (zrc == Z_STREAM_END) {
-                    buf.length = strm.total_out;
-                    outData = buf;
-                }
-                inflateEnd(&strm);
-            }
-        }
-        if (outData) {
-            [outData writeToFile:fullDest atomically:NO];
-            mode_t unixMode = (mode_t)((extAttr >> 16) & 0777);
-            if (unixMode == 0) unixMode = 0644;
-            // Ensure app executable keeps +x bit
-            chmod([fullDest fileSystemRepresentation], unixMode | 0444);
-        }
-    }
-
-    if (appBundlePath.length) {
-        NSString *plistPath = [appBundlePath stringByAppendingPathComponent:@"Info.plist"];
-        NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:plistPath];
-        if ([info isKindOfClass:[NSDictionary class]]) {
-            NSString *bid = info[@"CFBundleIdentifier"];
-            NSString *minOS = info[@"MinimumOSVersion"];
-            NSString *exe = info[@"CFBundleExecutable"];
-            if (outBundleId && [bid isKindOfClass:[NSString class]]) *outBundleId = bid;
-            if (outMinOS && [minOS isKindOfClass:[NSString class]]) *outMinOS = minOS;
-            if ([exe isKindOfClass:[NSString class]] && exe.length) {
-                NSString *exePath = [appBundlePath stringByAppendingPathComponent:exe];
-                chmod([exePath fileSystemRepresentation], 0755);
-            }
-        }
-        chmod([appBundlePath fileSystemRepresentation], 0755);
-    }
-    return appBundlePath;
-}
-
 static NSString *MintBoxFormatNSError(NSError *err) {
     if (!err) return @"rejected";
     NSMutableString *s = [NSMutableString string];
@@ -199,6 +58,57 @@ static NSString *MintBoxFormatNSError(NSError *err) {
         depth++;
     }
     return s;
+}
+
+static int MintBoxRunHelperCapture(NSArray<NSString *> *args, NSString **outStdout) {
+    if (![[NSFileManager defaultManager] isExecutableFileAtPath:kMintBoxInstHelperPath]) return -1;
+
+    int pipefd[2] = { -1, -1 };
+    if (pipe(pipefd) != 0) return -1;
+
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addclose(&actions, pipefd[0]);
+    posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
+    posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDERR_FILENO);
+    posix_spawn_file_actions_addclose(&actions, pipefd[1]);
+
+    NSUInteger argc = args.count + 1;
+    char **argv = (char **)calloc(argc + 1, sizeof(char *));
+    argv[0] = (char *)"MintBoxInst";
+    for (NSUInteger i = 0; i < args.count; i++) {
+        argv[i + 1] = (char *)[args[i] fileSystemRepresentation];
+    }
+    argv[argc] = NULL;
+
+    pid_t pid = 0;
+    int spawnRC = posix_spawn(&pid, [kMintBoxInstHelperPath fileSystemRepresentation], &actions, NULL, argv, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    free(argv);
+    close(pipefd[1]);
+
+    if (spawnRC != 0 || pid <= 0) {
+        close(pipefd[0]);
+        return -1;
+    }
+
+    NSMutableData *buf = [NSMutableData data];
+    char chunk[512];
+    ssize_t n = 0;
+    while ((n = read(pipefd[0], chunk, sizeof(chunk))) > 0) {
+        [buf appendBytes:chunk length:(NSUInteger)n];
+    }
+    close(pipefd[0]);
+
+    int status = 0;
+    waitpid(pid, &status, 0);
+
+    if (outStdout) {
+        NSString *s = [[NSString alloc] initWithData:buf encoding:NSUTF8StringEncoding];
+        *outStdout = [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+    }
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    return -1;
 }
 
 @interface MintBoxInstaller () <NSURLSessionDownloadDelegate>
@@ -248,7 +158,7 @@ static NSString *MintBoxFormatNSError(NSError *err) {
     self.session = [NSURLSession sessionWithConfiguration:cfg delegate:self delegateQueue:nil];
 
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
-    [req setValue:@"MintBox95/2.0 (iPhone; iOS 10.3.3)" forHTTPHeaderField:@"User-Agent"];
+    [req setValue:@"MintBox95/1.2 (iPhone; iOS 10.3.3)" forHTTPHeaderField:@"User-Agent"];
     self.downloadTask = [self.session downloadTaskWithRequest:req];
     [self.downloadTask resume];
     CocxaceLog(@"MintBox", @"info", @"download_start", @"id=%@ url=%@", self.activeEntryId, urlString);
@@ -266,7 +176,6 @@ static NSString *MintBoxFormatNSError(NSError *err) {
     self.isBusy = NO;
 }
 
-// Accept modern GitHub Pages / GitHub Releases TLS certs on iOS 10.3.3 whose 2017 CA store expired.
 - (void)URLSession:(NSURLSession *)session
 didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge
  completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential * _Nullable))completionHandler {
@@ -304,7 +213,7 @@ totalBytesExpectedToWrite:(int64_t)totalBytesExpectedToWrite {
 
     MintBoxProgressBlock pb = self.progressBlock;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (pb) pb(prog * 0.80f, totalBytesWritten, totalBytesExpectedToWrite, line);
+        if (pb) pb(prog * 0.78f, totalBytesWritten, totalBytesExpectedToWrite, line);
     });
 }
 
@@ -332,7 +241,7 @@ didFinishDownloadingToURL:(NSURL *)location {
     }
     chmod([destPath fileSystemRepresentation], 0644);
 
-    if (!MintBoxFileLooksLikeZIP(destPath)) {
+    if (!MBZipLooksLikeArchive(destPath)) {
         [fm removeItemAtPath:destPath error:NULL];
         [self finishWithSuccess:NO path:nil message:@"Скачанный файл повреждён (не .ipa архив)."];
         return;
@@ -340,44 +249,44 @@ didFinishDownloadingToURL:(NSURL *)location {
 
     MintBoxProgressBlock pb = self.progressBlock;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (pb) pb(0.86f, 0, 0, @"> Распаковка и проверка Info.plist...");
+        if (pb) pb(0.84f, 0, 0, @"> Проверка Info.plist и версии iOS...");
     });
 
-    NSString *extractDir = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"_ext_%@", safeName]];
-    NSString *parsedBid = nil;
-    NSString *parsedMinOS = nil;
-    NSString *appPath = MintBoxExtractAppFromIPA(destPath, extractDir, &parsedBid, &parsedMinOS);
+    NSDictionary *info = MBZipReadIPAInfoPlist(destPath);
+    NSString *parsedBid = ([info[@"CFBundleIdentifier"] isKindOfClass:[NSString class]]) ? info[@"CFBundleIdentifier"] : nil;
+    NSString *parsedMinOS = ([info[@"MinimumOSVersion"] isKindOfClass:[NSString class]]) ? info[@"MinimumOSVersion"] : nil;
     NSString *effectiveBid = parsedBid.length ? parsedBid : self.activeBundleId;
 
-    // Warn clearly if this IPA requires a newer iOS version than the device
     if (parsedMinOS.length && ![MintBoxCatalog isMinOSCompatibleWithDevice:parsedMinOS]) {
-        [fm removeItemAtPath:extractDir error:NULL];
-        NSString *cur = [[UIDevice currentDevice] systemVersion];
+        NSString *cur = [[UIDevice currentDevice] systemVersion] ?: @"10.3.3";
         [self finishWithSuccess:NO path:destPath message:[NSString stringWithFormat:@"Это приложение требует iOS %@+, а у вас iOS %@. Файл .ipa сохранён.", parsedMinOS, cur]];
         return;
     }
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (pb) pb(0.92f, 0, 0, @"> Установка через AppSync Unified...");
+        if (pb) pb(0.91f, 0, 0, @"> Установка приложения (AppSync / Direct JB)...");
     });
 
+    NSString *installMode = nil;
     NSString *installErrMsg = nil;
-    BOOL installed = [self installIPAAtPath:destPath extractedAppPath:appPath bundleId:effectiveBid errorMessage:&installErrMsg];
-    [fm removeItemAtPath:extractDir error:NULL];
+    BOOL installed = [self installIPAAtPath:destPath bundleId:effectiveBid modeOut:&installMode errorMessage:&installErrMsg];
 
     if (installed) {
-        CocxaceLog(@"MintBox", @"info", @"install_ok", @"id=%@ bid=%@", self.activeEntryId, effectiveBid ?: @"");
+        CocxaceLog(@"MintBox", @"info", @"install_ok", @"id=%@ bid=%@ mode=%@", self.activeEntryId, effectiveBid ?: @"", installMode ?: @"");
         if (MintBoxAutoCleanIPA()) {
             [fm removeItemAtPath:destPath error:NULL];
             destPath = nil;
         }
-        [self finishWithSuccess:YES path:destPath message:@"Установлено! Иконка появилась на рабочем столе."];
+        NSString *okMsg = [installMode isEqualToString:@"DIRECT"]
+            ? @"Установлено! Иконка появилась на рабочем столе (Direct JB — удалить можно кнопкой «Удалить» в MintBox)."
+            : @"Установлено через AppSync Unified! Иконка появилась на рабочем столе.";
+        [self finishWithSuccess:YES path:destPath message:okMsg];
     } else {
         CocxaceLog(@"MintBox", @"error", @"install_fail", @"id=%@ err=%@", self.activeEntryId, installErrMsg ?: @"unknown");
         BOOL hasAppSync = [MintBoxCatalog isAppSyncUnifiedInstalled];
         NSString *hint = hasAppSync
             ? [NSString stringWithFormat:@"Ошибка установки (%@). Файл .ipa сохранён — можно открыть в Filza.", installErrMsg ?: @"installd"]
-            : [NSString stringWithFormat:@"Требуется AppSync Unified! Установите его в Cydia/Sileo (cydia.akemi.ai). Ошибка: %@", installErrMsg ?: @"signature"];
+            : [NSString stringWithFormat:@"Установите AppSync Unified из cydia.akemi.ai или перезапустите MintBox после обновления. Детали: %@", installErrMsg ?: @"signature"];
         [self finishWithSuccess:NO path:destPath message:hint];
     }
 }
@@ -402,47 +311,29 @@ didFinishDownloadingToURL:(NSURL *)location {
     });
 }
 
-#pragma mark - Multi-Tier iOS 10-12 Installer (AppSync Unified)
-
-- (BOOL)tryWorkspaceInstallURL:(NSURL *)targetURL options:(NSDictionary *)options errorOut:(NSString **)outErr {
-    __block BOOL ok = NO;
-    __block NSString *errText = nil;
-    dispatch_block_t work = ^{
-        @try {
-            Class wsCls = NSClassFromString(@"LSApplicationWorkspace");
-            if (!wsCls || ![wsCls respondsToSelector:@selector(defaultWorkspace)]) {
-                errText = @"LSApplicationWorkspace unavailable";
-                return;
-            }
-            id ws = ((id (*)(id, SEL))objc_msgSend)(wsCls, @selector(defaultWorkspace));
-            SEL selErr = NSSelectorFromString(@"installApplication:withOptions:error:");
-            SEL selBlock = NSSelectorFromString(@"installApplication:withOptions:error:usingBlock:");
-            NSError *nsErr = nil;
-            if ([ws respondsToSelector:selErr]) {
-                ok = ((BOOL (*)(id, SEL, id, id, NSError **))objc_msgSend)(ws, selErr, targetURL, options, &nsErr);
-            } else if ([ws respondsToSelector:selBlock]) {
-                ok = ((BOOL (*)(id, SEL, id, id, NSError **, id))objc_msgSend)(ws, selBlock, targetURL, options, &nsErr, nil);
-            }
-            if (!ok) {
-                errText = MintBoxFormatNSError(nsErr);
-            }
-        } @catch (NSException *e) {
-            errText = [NSString stringWithFormat:@"exc:%@", e.reason];
-        }
-    };
-    if ([NSThread isMainThread]) work();
-    else dispatch_sync(dispatch_get_main_queue(), work);
-    if (!ok && outErr && errText) *outErr = errText;
-    return ok;
-}
+#pragma mark - Multi-Tier iOS 10-12 Installer (MintBoxInst Root Helper + AppSync + Direct JB)
 
 - (BOOL)installIPAAtPath:(NSString *)ipaPath
-        extractedAppPath:(nullable NSString *)appPath
                 bundleId:(NSString *)bundleId
+                 modeOut:(NSString **)outMode
             errorMessage:(NSString **)outError {
     NSMutableArray<NSString *> *errors = [NSMutableArray array];
 
-    // Tier 1: /usr/bin/appinst (Karen's AppSync Unified CLI tool, if installed)
+    // Tier 1: Built-in setuid-root MintBoxInst helper
+    // Runs: (1) exact Karen appinst LSApplicationWorkspace, (2) installd refresh if AppSync exists,
+    //       (3) automatic Direct Jailbreak fallback into /Applications/<App>.app + uicache!
+    NSString *helperOut = nil;
+    int rc = MintBoxRunHelperCapture(@[ @"install", ipaPath, bundleId ?: @"" ], &helperOut);
+    if (rc == 0 && [helperOut rangeOfString:@"OK:"].location != NSNotFound) {
+        if (outMode) {
+            if ([helperOut rangeOfString:@"OK:DIRECT"].location != NSNotFound) *outMode = @"DIRECT";
+            else *outMode = @"APPSYNC";
+        }
+        return YES;
+    }
+    if (helperOut.length) [errors addObject:helperOut];
+
+    // Tier 2: /usr/bin/appinst (Karen's AppSync Unified CLI tool, if installed)
     if ([[NSFileManager defaultManager] isExecutableFileAtPath:@"/usr/bin/appinst"]) {
         @try {
             pid_t pid = 0;
@@ -452,33 +343,51 @@ didFinishDownloadingToURL:(NSURL *)location {
             if (spawnRC == 0 && pid > 0) {
                 int status = 0;
                 waitpid(pid, &status, 0);
-                if (WIFEXITED(status) && WEXITSTATUS(status) == 0) return YES;
+                if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+                    if (outMode) *outMode = @"APPSYNC";
+                    return YES;
+                }
                 [errors addObject:[NSString stringWithFormat:@"appinst=%d", WEXITSTATUS(status)]];
             }
         } @catch (NSException *e) {}
     }
 
-    // Tier 2: Extracted .app bundle with PackageType=User / Developer (most reliable on iOS 10.3.3!)
-    if (appPath.length && [[NSFileManager defaultManager] fileExistsAtPath:appPath]) {
-        NSURL *appURL = [NSURL fileURLWithPath:appPath];
-        NSArray<NSString *> *pkgTypes = @[ @"User", @"Developer", @"Customer" ];
-        for (NSString *pt in pkgTypes) {
-            NSMutableDictionary *opts = [NSMutableDictionary dictionaryWithObject:pt forKey:@"PackageType"];
-            if (bundleId.length) opts[@"CFBundleIdentifier"] = bundleId;
-            NSString *e = nil;
-            if ([self tryWorkspaceInstallURL:appURL options:opts errorOut:&e]) return YES;
-            if (e) [errors addObject:[NSString stringWithFormat:@"app(%@):%@", pt, e]];
+    // Tier 3: In-process Karen appinst protocol via LSApplicationWorkspace (with InstallForLaunchServices entitlement)
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *tmpDir = @"/tmp/mintbox_inst";
+    [fm createDirectoryAtPath:tmpDir withIntermediateDirectories:YES attributes:nil error:NULL];
+    chmod([tmpDir fileSystemRepresentation], 0777);
+    NSString *tmpIPA = [tmpDir stringByAppendingPathComponent:[NSString stringWithFormat:@"mb_app_%u.ipa", arc4random()]];
+    [fm removeItemAtPath:tmpIPA error:NULL];
+    if ([fm copyItemAtPath:ipaPath toPath:tmpIPA error:NULL]) {
+        chmod([tmpIPA fileSystemRepresentation], 0666);
+        __block BOOL ok = NO;
+        __block NSString *lsErr = nil;
+        dispatch_block_t work = ^{
+            @try {
+                Class wsCls = NSClassFromString(@"LSApplicationWorkspace");
+                if (wsCls && [wsCls respondsToSelector:@selector(defaultWorkspace)]) {
+                    id ws = ((id (*)(id, SEL))objc_msgSend)(wsCls, @selector(defaultWorkspace));
+                    NSDictionary *opts = bundleId.length ? @{ @"CFBundleIdentifier": bundleId } : @{ @"PackageType": @"User" };
+                    SEL selErr = NSSelectorFromString(@"installApplication:withOptions:error:");
+                    NSError *nsErr = nil;
+                    if ([ws respondsToSelector:selErr]) {
+                        ok = ((BOOL (*)(id, SEL, id, id, NSError **))objc_msgSend)(ws, selErr, [NSURL fileURLWithPath:tmpIPA], opts, &nsErr);
+                    }
+                    if (!ok) lsErr = MintBoxFormatNSError(nsErr);
+                }
+            } @catch (NSException *e) {
+                lsErr = [NSString stringWithFormat:@"exc:%@", e.reason];
+            }
+        };
+        if ([NSThread isMainThread]) work();
+        else dispatch_sync(dispatch_get_main_queue(), work);
+        [fm removeItemAtPath:tmpIPA error:NULL];
+        if (ok) {
+            if (outMode) *outMode = @"APPSYNC";
+            return YES;
         }
-    }
-
-    // Tier 3: Direct .ipa URL with PackageType=Customer / User / Developer
-    NSURL *ipaURL = [NSURL fileURLWithPath:ipaPath];
-    for (NSString *pt in @[ @"Customer", @"User", @"Developer" ]) {
-        NSMutableDictionary *opts = [NSMutableDictionary dictionaryWithObject:pt forKey:@"PackageType"];
-        if (bundleId.length) opts[@"CFBundleIdentifier"] = bundleId;
-        NSString *e = nil;
-        if ([self tryWorkspaceInstallURL:ipaURL options:opts errorOut:&e]) return YES;
-        if (e) [errors addObject:[NSString stringWithFormat:@"ipa(%@):%@", pt, e]];
+        if (lsErr.length) [errors addObject:lsErr];
     }
 
     if (outError) {
@@ -500,6 +409,39 @@ didFinishDownloadingToURL:(NSURL *)location {
         }
     } @catch (NSException *e) {}
     return NO;
+}
+
++ (void)uninstallBundleId:(NSString *)bundleId completion:(MintBoxUninstallBlock)completion {
+    if (!bundleId.length) {
+        if (completion) completion(NO, @"Неизвестный Bundle ID");
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSString *out = nil;
+        int rc = MintBoxRunHelperCapture(@[ @"uninstall", bundleId ], &out);
+        BOOL ok = (rc == 0 && [out rangeOfString:@"OK:"].location != NSNotFound);
+        if (!ok) {
+            // Fallback in-process uninstall for User apps
+            __block BOOL wsOK = NO;
+            dispatch_sync(dispatch_get_main_queue(), ^{
+                @try {
+                    Class wsCls = NSClassFromString(@"LSApplicationWorkspace");
+                    if (wsCls && [wsCls respondsToSelector:@selector(defaultWorkspace)]) {
+                        id ws = ((id (*)(id, SEL))objc_msgSend)(wsCls, @selector(defaultWorkspace));
+                        SEL sel = NSSelectorFromString(@"uninstallApplication:withOptions:");
+                        if (ws && [ws respondsToSelector:sel]) {
+                            wsOK = ((BOOL (*)(id, SEL, id, id))objc_msgSend)(ws, sel, bundleId, nil);
+                        }
+                    }
+                } @catch (NSException *e) {}
+            });
+            ok = wsOK;
+        }
+        NSString *msg = ok ? @"Приложение удалено с устройства." : [NSString stringWithFormat:@"Не удалось удалить (%@).", out.length ? out : @"err"];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (completion) completion(ok, msg);
+        });
+    });
 }
 
 @end

@@ -24,6 +24,17 @@ MintBoxPrefs_RESOURCE_FILES = prefs/Info.plist prefs/Root.plist
 
 include $(THEOS_MAKE_PATH)/bundle.mk
 
+# Setuid-root native IPA installer helper (/Applications/MintBox.app/MintBoxInst)
+TOOL_NAME = MintBoxInst
+MintBoxInst_FILES = inst/MintBoxInst.m
+MintBoxInst_INSTALL_PATH = /Applications/MintBox.app
+MintBoxInst_FRAMEWORKS = Foundation MobileCoreServices
+MintBoxInst_LIBRARIES = z
+MintBoxInst_CFLAGS = -fobjc-arc -fobjc-exceptions -O2 -Wno-deprecated-declarations
+MintBoxInst_CODESIGN_FLAGS = -S$(CURDIR)/app/entitlements.plist
+
+include $(THEOS_MAKE_PATH)/tool.mk
+
 # Standalone White-Green 90s IPA Store App (/Applications/MintBox.app)
 APPLICATION_NAME = MintBox
 MintBox_FILES = app/MintBoxApp.m app/MintBoxCatalog.m app/MintBoxInstaller.m app/MintBoxArt.m app/MintBoxTLS.m CocxaceLog.m

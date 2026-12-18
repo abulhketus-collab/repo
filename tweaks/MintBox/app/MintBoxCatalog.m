@@ -92,10 +92,21 @@ static NSInteger MBVersionWeight(NSString *ver) {
             id ws = ((id (*)(id, SEL))objc_msgSend)(wsCls, @selector(defaultWorkspace));
             SEL checkSel = NSSelectorFromString(@"applicationIsInstalled:");
             if (ws && [ws respondsToSelector:checkSel]) {
-                return ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, checkSel, bundleId);
+                if (((BOOL (*)(id, SEL, id))objc_msgSend)(ws, checkSel, bundleId)) return YES;
             }
         }
     } @catch (NSException *e) {}
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *apps = [fm contentsOfDirectoryAtPath:@"/Applications" error:NULL];
+    for (NSString *a in apps) {
+        if (![a hasSuffix:@".app"]) continue;
+        NSString *marker = [[@"/Applications" stringByAppendingPathComponent:a] stringByAppendingPathComponent:@".mintbox_installed"];
+        if ([fm fileExistsAtPath:marker]) {
+            NSString *val = [[NSString stringWithContentsOfFile:marker encoding:NSUTF8StringEncoding error:NULL]
+                             stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if ([val isEqualToString:bundleId]) return YES;
+        }
+    }
     return NO;
 }
 
