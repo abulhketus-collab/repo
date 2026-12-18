@@ -56,10 +56,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 544
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.actionbutton12_1.2.6_iphoneos-arm.deb
-Size: 48156
-MD5sum: a121f188e2cddcf77e540afc471018af
-SHA1: fcba33ae905884a51128691255a6cb46ac932fc9
-SHA256: 9ed0ed8ee73f0fe256e359f79315df08a70d55c0bd4eae90768cd4be6bf886a3
+Size: 48114
+MD5sum: 046581a0f346b9c768a6aaea369abc0c
+SHA1: acc196cd6dee26ce432323875e9c1338825b1f30
+SHA256: dc87aa85748fe0a49fcecfa2f8dba252238a115bd0d4b20da4ee6834ef1782a3
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Action Button HUD for iOS 12: long-press Power / double-tap Home panel with torch, camera, voice memos, screenshot, Wi-Fi, Bluetooth Includes a Home Screen settings app and logs diagnostics to logs.json.
@@ -124,10 +124,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 512
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.aura_1.2.6_iphoneos-arm.deb
-Size: 38822
-MD5sum: c139ffad94d63261cbbf65b52b80c9d5
-SHA1: ed941b3e3b21c0e8dd1010d801e99e37bdae5271
-SHA256: 9d9e8e934e216a32340f3436b264a802c6cb9e6ad55ecfb63cf9878ffc23ae17
+Size: 38806
+MD5sum: 8319b33414226a1c956f7d41dc412541
+SHA1: 34ea259e7f48626912c6bd8c72b0f3d0cf32c676
+SHA256: 16014874dd9fb2bf642ddce28229a275fc22c8bcfac384b94066b91064e4ceb3
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Premium Action Button HUD: long-press panel with torch, camera, voice memos and screenshot Includes a Home Screen settings app and logs diagnostics to logs.json.
@@ -202,6 +202,23 @@ Description: Force 1080p Full HD video recording at 60 FPS on iPhone 5s Camera a
 Author: cocxace <@cocxace>
 Name: Cam60Enabler5s
 
+Package: com.cocxace.cam60enabler5s
+Version: 1.0.7
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 664
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.cam60enabler5s_1.0.7_iphoneos-arm.deb
+Size: 86140
+MD5sum: 9f6f27a8d6f77342de86a26ce73e32aa
+SHA1: 290b8eb8fa8e3b88056526a00d1ff173335c4903
+SHA256: ed3e7af2e44985af43b2977a03be22aeb68b1070ae380eeb6d569e02514ab5c7
+Section: Tweaks
+Homepage: https://github.com/abulhketus-collab/repo
+Description: Force 1080p Full HD video recording at 60 FPS on iPhone 5s Camera app (A7). Overrides CameraUI and AVFoundation frame-rate checks. Ships Cam60, a standalone camera app with an iOS 26 style Liquid Glass UI, Photo/Video modes, 1x/2x/3x zoom pills, pinch zoom, self-timer, grid, flash and torch.
+Author: cocxace <@cocxace>
+Name: Cam60Enabler5s
+
 Package: com.cocxace.echo
 Version: 1.2.3
 Architecture: iphoneos-arm
@@ -260,10 +277,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 468
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.echo_1.2.6_iphoneos-arm.deb
-Size: 23328
-MD5sum: 41336c48382d9aea8f89af617d109a93
-SHA1: 8372c27ccba37da4a014ef78a9c8acc9f28f1e99
-SHA256: f6e6a81b88a4751ba4749949d4f0e5cfa52cbd444783a6e3db569abfbe3632cb
+Size: 23318
+MD5sum: 9bac0cd35f2cb20c303295c8b5653e20
+SHA1: 94c3b24c45fcf9f774ee982479a0a89254ed1c02
+SHA256: 89cf3ea87cb260c492d2d4d97bbf2ed220b01b75e97489e3feec0bd7de906ccb
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Live carrier text override with CFPreferences and darwin reload for iOS 12 Includes a Home Screen settings app and logs diagnostics to logs.json.
@@ -366,6 +383,22 @@ Description: Dynamic Island for iOS 12 notchless devices: notifications, chargin
 Author: cocxace <@cocxace>
 Name: Glint
 
+Package: com.cocxace.glint
+Version: 1.2.9
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 664
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.glint_1.2.9_iphoneos-arm.deb
+Size: 84146
+MD5sum: 1d3dbe0ac8cb37466de8063d443a1bc7
+SHA1: 839b7d46c3f4927617b04fb0ef4ccb63750bf296
+SHA256: a755680945e29af97d2b8289ebf9d6eb4bb548e78f23447e5496307baaf14f0d
+Section: Tweaks
+Description: Dynamic Island for iOS 10-12 notchless devices (iPhone 5s iOS 10.3.3 fixed): notifications, charging, now-playing with artwork, native countdown timer, customizable glow (any color, rainbow, blink), beat pulse - all with spring animations Includes a Home Screen settings app and logs diagnostics to logs.json.
+Author: cocxace <@cocxace>
+Name: Glint
+
 Package: com.cocxace.lumina
 Version: 1.2.3
 Architecture: iphoneos-arm
@@ -434,6 +467,23 @@ Description: Always-On-Display styled lock screen: dimmed overlay with live cloc
 Author: cocxace <@cocxace>
 Name: Lumina
 
+Package: com.cocxace.lumina
+Version: 1.2.7
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 508
+Depends: mobilesubstrate, firmware (>= 10.0)
+Filename: debs/com.cocxace.lumina_1.2.7_iphoneos-arm.deb
+Size: 39218
+MD5sum: d3ed51e394eed7ff880493e1ac71e823
+SHA1: 1da3cd6d345a5f8e387f89a648f0ed2ed0c1d743
+SHA256: 406dd7a74499a2c5c83f6c34773d6bca505f8546656eaab4100e08ca4e2902c3
+Section: Tweaks
+Homepage: https://github.com/abulhketus-collab/repo
+Description: Always-On-Display styled lock screen (lock screen only): dimmed overlay with live clock and date, never appears on the Home Screen Includes a Home Screen settings app and logs diagnostics to logs.json.
+Author: cocxace <@cocxace>
+Name: Lumina
+
 Package: com.cocxace.volt
 Version: 1.2.3
 Architecture: iphoneos-arm
@@ -492,10 +542,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 472
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.volt_1.2.6_iphoneos-arm.deb
-Size: 28198
-MD5sum: f412bf8859261fc2e577543335a8c36f
-SHA1: 5a2aa4bf82a41ebdbb12607b6d53e670fc770c70
-SHA256: 15ef855286a81f7b7b5d15df96a6738d4ed6cc9f2159e42ee5cee056ddfc09bc
+Size: 28188
+MD5sum: 2dc8e1277cefb9bf57406096307123e7
+SHA1: e4060814852a5f28e84f23caac60bd5699596aa3
+SHA256: a844bdb4346d21903d88f39edd3f2d0f1fa1f1dfb8ae69822b9ea2f3aefc5582
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Battery percent color by level with configurable thresholds for iOS 12 Includes a Home Screen settings app and logs diagnostics to logs.json.
