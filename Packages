@@ -73,10 +73,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 696
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.actionbutton12_1.2.7_iphoneos-arm.deb
-Size: 83732
-MD5sum: 17ec8490570e69b07a6b6a126da3aaeb
-SHA1: 3735520e766b2d8d7ac3a88d67116ed92cbe76ee
-SHA256: 63a445bc9b7aa69a4c93a3979c56efb4ce860dc4ede08530c7577407af4d1e84
+Size: 83726
+MD5sum: 69e1aac13025df3a148d9177172a69e9
+SHA1: f4075dfe01217829ad4b3bc456e1bc4891be25ed
+SHA256: ca5f33f658887656f81f465d5a1ec5229292e22e04e69f4ae6917fc7d446a9b3
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Action Button HUD for iOS 10.3.3-12.5.8: real Power long-press & Home double-press hooks, 2x2 actions (torch, camera, voice memos, screenshot, Wi-Fi, Bluetooth) + brightness/volume sliders. Includes native Home Screen settings app and logs.json diagnostics.
@@ -175,10 +175,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 632
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.aura_1.2.8_iphoneos-arm.deb
-Size: 76148
-MD5sum: 1947721d7a5048bb60eca5eec6a26253
-SHA1: b26c003a460a435ff317258fa0a59b9718ac2a3d
-SHA256: 663d9c5b7fb2db791428cbf5a47c9464d0c1b3a05f53b55ec5495976bcb50d83
+Size: 76152
+MD5sum: ed15683d29ba55db448ba7ae847ce794
+SHA1: b7bf25397bf9a4511b32d78f41429dba8ffe1ea0
+SHA256: 73eae933408c5779f946c91917bb87c1e6fe5284d40b6c41d7d3198441c97216
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Action Button HUD for iOS 10.3.3-12.5.8: real Power long-press & Home double-press hooks, customizable 2x2 actions + brightness/volume sliders and native screenshot. Includes native Home Screen settings app and logs.json diagnostics.
@@ -294,10 +294,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 880
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.cam60enabler5s_1.0.9_iphoneos-arm.deb
-Size: 155508
-MD5sum: 5ad8ce88544558614d2905b1d1ffd66f
-SHA1: 2ffd1e11e0f099de7d04ea2f57228f367c42a431
-SHA256: 4aca3c08650ea6fbae5e99ae8929666f8f41e91e395c6ec485df17648915df34
+Size: 155682
+MD5sum: fbe730b841428712b0118e0a723e7c36
+SHA1: 78798d97dcd5eb910ba9aacca38d36a088ad31f3
+SHA256: b54d5d4f415334e0a6245eb05be4e55493c296f2d595223989cff0ff01275739
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Force 1080p Full HD video recording at 60 FPS on iPhone 5s Camera app (A7). Overrides CameraUI and AVFoundation frame-rate checks. Ships Cam60, a standalone camera app with an iOS 26 style Liquid Glass UI, full 8 MP photos with hidden per-shot Auto AI (adaptive exposure/white balance/style) saved as JPEG ~0.97, iOS 26 rotary zoom dial on long-press (1/3/4.9x/15, 26MM/77MM), Photo/Video modes, zoom pills, pinch + double-tap zoom, self-timer, grid, flash and torch.
@@ -379,10 +379,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 548
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.echo_1.2.7_iphoneos-arm.deb
-Size: 48370
-MD5sum: 3228858b020230e732de34cd067dac83
-SHA1: 51a155d77e5bf80df6f912700b9f60d095dcf125
-SHA256: a927fc77499235791f12603dca953f40a67f24e1134b1b8504509f420f710b84
+Size: 48398
+MD5sum: e6c46c0727e5b37c3d37566ea4fc8ddc
+SHA1: ba4890e12397680134b1982631741bf2cffab3ed
+SHA256: 43ec686d70ee2152107c5f9fc1124d1ef2e50d21970fb3cfbc896a4c4012a29f
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Custom status bar carrier text for iOS 10.3.3-12.5.8 (replaces carrier name and No SIM) with instant live Darwin reload. Includes native Home Screen settings app and logs.json diagnostics.
@@ -540,10 +540,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 808
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.glint_1.3.1_iphoneos-arm.deb
-Size: 127748
-MD5sum: 5a423e0603bc96f4a9bd78d4b174547f
-SHA1: 55d391bcbdea0ceb97bb890f0f9379715ac8efac
-SHA256: 1422c88b481576dc2ae500c8fb91163a719eddfa1db6f2850ed6f76c2d14d4a0
+Size: 127898
+MD5sum: 3c5fec7b8cb0539fca6abb1b4fec0f25
+SHA1: 9a99e646b735442ee71f392b8d59eba6f8577cc5
+SHA256: a100e8b339fffa3d670f30c2d400b2f225e6645d273fec0d28ab28da439df601
 Section: Tweaks
 Description: True Dynamic Island for iOS 10.3.3-12.5.8 (iPhone 5s / A7): always-visible pill, live notifications, charging, now-playing with artwork, Clock timer, flashlight, customizable glow & spring animations. Includes native Home Screen settings app and logs.json diagnostics.
 Author: cocxace <@cocxace>
@@ -658,10 +658,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 592
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.lumina_1.2.9_iphoneos-arm.deb
-Size: 67472
-MD5sum: bdcd960739c9d40faa23019ca21f981d
-SHA1: 62a2f929dcfee86ab73f446a6af56a0f64b487d8
-SHA256: 1f5e3e338c5de65d09852713772a7bcbb5985ea4867fd6c4dd7c862cf251f3e4
+Size: 67516
+MD5sum: 2bcf57ae9697db437ea706761e6f0fe4
+SHA1: 67129776e27fbd97b8f2dafcdf050b686c68dc87
+SHA256: 1ac22e1684abe2374afc3df8661cb77e5fb54bc0ba47daba2bfd117db66e2f9e
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Always-On-Display styled lock screen (lock screen only): dimmed overlay with live clock and date, never appears on the Home Screen Includes a Home Screen settings app and logs diagnostics to logs.json.
@@ -716,6 +716,24 @@ Size: 605804
 MD5sum: 61694ecfedde943e34bbdc21fb9eca05
 SHA1: 62de33cbd0336529a05c39b9d8d39da1f9e3328b
 SHA256: ac656d192a82fa2a8f65992fa91945e14057a595fa9e2850a0a5f6b2d8d1cd18
+Section: Utilities
+Homepage: https://github.com/abulhketus-collab/repo
+Description: Retro 90s green IPA store & 1-click installer for legacy iPhones (iOS 10.3.3-12.5.8). Browse curated open-source apps, retro games, emulators & modern app ports for old iPhones with artwork previews, live download progress, custom IPA URL support, and 1-click install via AppSync Unified.
+Author: cocxace <@cocxace>
+Name: MintBox 95
+
+Package: com.cocxace.mintbox
+Version: 1.3.0
+Architecture: iphoneos-arm
+Maintainer: cocxace <@cocxace>
+Installed-Size: 1900
+Depends: mobilesubstrate, firmware (>= 10.0)
+Recommends: ai.akemi.appsyncunified
+Filename: debs/com.cocxace.mintbox_1.3.0_iphoneos-arm.deb
+Size: 797078
+MD5sum: 6b6ef8dedada60198b571af9b91e8782
+SHA1: 86b9865c007c3e1f60530c5ab4df74a59004c397
+SHA256: c29748d62996056e410820f4f047f604cc447b6cfc85153f73ae2129c9c0c4a4
 Section: Utilities
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Retro 90s green IPA store & 1-click installer for legacy iPhones (iOS 10.3.3-12.5.8). Browse curated open-source apps, retro games, emulators & modern app ports for old iPhones with artwork previews, live download progress, custom IPA URL support, and 1-click install via AppSync Unified.
@@ -797,10 +815,10 @@ Maintainer: cocxace <@cocxace>
 Installed-Size: 564
 Depends: mobilesubstrate, firmware (>= 10.0)
 Filename: debs/com.cocxace.volt_1.2.7_iphoneos-arm.deb
-Size: 56842
-MD5sum: 1dbab5fcd4d1754516514df2700a06a8
-SHA1: 9c25f7322050b170ab39baed3b4036ffe78aa302
-SHA256: 0826bf7ec224a50f1d620e2921e0b99c697fca59f80f230822367e51854797d7
+Size: 56892
+MD5sum: 74fcc3f2bbd8bad28af730f1aecb3c11
+SHA1: cf639e797381b271f4fc49b9f0ab05dc2bd2cbb0
+SHA256: f0bcd5cc314519e210c603c152a1e91c09ecc87e0417c589fce916382562deab
 Section: Tweaks
 Homepage: https://github.com/abulhketus-collab/repo
 Description: Battery percent color by charge level across iOS 10.3.3-12.5.8 status bars (tints UIStatusBarBatteryPercentItemView + modern status bar live). Includes native Home Screen settings app and logs.json diagnostics.
