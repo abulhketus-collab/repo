@@ -12,15 +12,26 @@
 
 #define GlintXLog(fmt, ...) \
     do { if ([GlintPrefs debugEnabled]) \
-        NSLog(@"[Glint.xm] %@: " fmt, @(__PRETTY_FUNCTION__), ##__VA_ARGS__); } while(0)
+        NSLog(@"[Glint.xm] %@: " fmt, @(__PRETTY_FUNCTION__), ##__VA_ARGS__); } while (0)
+
+// Run one startup step in isolation: a broken optional module must never
+// disable the whole island (or worse, SpringBoard).
+static void GlintRunStep(NSString *name, void (^block)(void)) {
+    @try {
+        if (block) block();
+    } @catch (NSException *e) {
+        NSLog(@"[Glint] startup step %@ failed: %@", name, e);
+        CocxaceLog(@"Glint", @"error", @"startup_step", @"%@: %@", name, e);
+    }
+}
 
 static void GlintShowGreeting(void) {
-    // One-shot "Glint 1.2.3" pill on launch, low priority so real events win
+    // One-shot "Glint" pill on launch, low priority so real events win.
     @try {
-        GlintState *s = [[GlintState alloc] initWithType:GlintStateNone
+        GlintState *s = [[GlintState alloc] initWithType:GlintStateNotification
                                                         key:@"glint-greeting"
                                                  priority:500];
-        s.title = @"Glint 1.2.8";
+        s.title = @"Glint 1.2.9";
         s.subtitle = @"Dynamic Island active";
         s.persistent = NO;
         s.timestamp = CACurrentMediaTime();
@@ -29,7 +40,9 @@ static void GlintShowGreeting(void) {
                        dispatch_get_main_queue(), ^{
             [[GlintStateManager sharedManager] removeStateWithKey:@"glint-greeting"];
         });
-    } @catch (NSException *e) { }
+    } @catch (NSException *e) {
+        CocxaceLog(@"Glint", @"error", @"greeting", @"%@", e);
+    }
 }
 
 %group GlintGroup
@@ -38,32 +51,36 @@ static void GlintShowGreeting(void) {
 - (void)applicationDidFinishLaunching:(id)application {
     %orig;
     if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) return;
-    // iOS 10.3.3 is opt-in: never risk a SpringBoard boot loop.
-    if ([[[UIDevice currentDevice] systemVersion] hasPrefix:@"10."] &&
-        ![GlintPrefs boolForKey:@"glintIOS10Enabled" defaultValue:NO]) return;
-    if ([GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) {
-        // Delay hooks installation: iOS 10 SpringBoard is still finishing
-        // its own UI setup when applicationDidFinishLaunching: returns.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
-            @try {
-                [[GlintStateManager sharedManager] setupIfEnabled];
-                [GlintMediaObserver install];
-                [GlintPowerObserver install];
-                [GlintTorchObserver install];
-                [GlintBannerObserver install];
-                [GlintTimerModule install];
-                GlintShowGreeting();
-            } @catch (NSException *e) {
-                // Hard fail-safe: never let a startup exception loop SpringBoard.
-                NSLog(@"[Glint] startup failed: %@ - disabling tweak", e);
-                CocxaceLog(@"Glint", @"error", @"exception", @"%@", e);
-                [GlintPrefs setBool:YES forKey:@"safetyDisabled"];
-                @try { [[GlintWindow sharedWindow] destroy]; } @catch (NSException *ignored) {}
-                @try { [GlintTimerModule uninstall]; } @catch (NSException *ignored) {}
-            }
-        });
-    }
+    if (![GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) return;
+    // v1.2.9: the island geometry is fixed, so iOS 10 support is always on
+    // (no experimental toggle required). Every step is isolated below.
+    // Force defaults + one-time migration before any feature checks prefs.
+    @try { [GlintPrefs sharedPrefs]; } @catch (NSException *e) {}
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        @try {
+            if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) return;
+            if (![GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) return;
+
+            GlintRunStep(@"state-manager", ^{ [[GlintStateManager sharedManager] setupIfEnabled]; });
+            GlintRunStep(@"media-observer", ^{ [GlintMediaObserver install]; });
+            GlintRunStep(@"power-observer", ^{ [GlintPowerObserver install]; });
+            GlintRunStep(@"torch-observer", ^{ [GlintTorchObserver install]; });
+            GlintRunStep(@"banner-observer", ^{ [GlintBannerObserver install]; });
+            GlintRunStep(@"timer-module", ^{ [GlintTimerModule install]; });
+            GlintRunStep(@"greeting", ^{ GlintShowGreeting(); });
+
+            CocxaceLog(@"Glint", @"info", @"startup", @"island ready on iOS %@", [[UIDevice currentDevice] systemVersion]);
+            GlintXLog(@"startup complete");
+        } @catch (NSException *e) {
+            // Final fail-safe: never let a startup exception loop SpringBoard.
+            NSLog(@"[Glint] startup failed: %@", e);
+            CocxaceLog(@"Glint", @"error", @"exception", @"startup failed: %@", e);
+            @try { [GlintPrefs setBool:YES forKey:@"safetyDisabled"]; } @catch (NSException *ignored) {}
+            @try { [[GlintWindow sharedWindow] destroy]; } @catch (NSException *ignored) {}
+            @try { [GlintTimerModule uninstall]; } @catch (NSException *ignored) {}
+        }
+    });
 }
 %end
 
@@ -102,12 +119,12 @@ static void GlintShowGreeting(void) {
 __attribute__((destructor)) static void cleanupGlint(void) {
     @autoreleasepool {
         GlintXLog(@"destructor — cleaning up Glint window and observers");
-        [[GlintWindow sharedWindow] destroy];
-        [[GlintStateManager sharedManager] tearDown];
-        [GlintMediaObserver uninstall];
-        [GlintPowerObserver uninstall];
-        [GlintTorchObserver uninstall];
-        [GlintBannerObserver uninstall];
-        [GlintTimerModule uninstall];
+        @try { [[GlintWindow sharedWindow] destroy]; } @catch (NSException *e) {}
+        @try { [[GlintStateManager sharedManager] tearDown]; } @catch (NSException *e) {}
+        @try { [GlintMediaObserver uninstall]; } @catch (NSException *e) {}
+        @try { [GlintPowerObserver uninstall]; } @catch (NSException *e) {}
+        @try { [GlintTorchObserver uninstall]; } @catch (NSException *e) {}
+        @try { [GlintBannerObserver uninstall]; } @catch (NSException *e) {}
+        @try { [GlintTimerModule uninstall]; } @catch (NSException *e) {}
     }
 }

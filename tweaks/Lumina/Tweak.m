@@ -1,8 +1,13 @@
 // Lumina — Always-On-Display styled lock screen for iOS 10-12 (com.cocxace.lumina)
-// v1.2.6: AOD activates when the screen blanks (power button / auto-lock) and on
-// double-tap on the lock screen, not on passcode entry. Wakes the panel at low
-// brightness through SBBacklightController (runtime-guarded) and restores
-// brightness / idle sleep on wake or unlock.
+// v1.2.7: lock-screen-only AOD without lag.
+//  - AOD never activates on the Home Screen: every activation requires
+//    SBLockScreenManager.isUILocked, and the 1 Hz tick checks the lock state
+//    so unlocking (Touch ID / passcode) immediately hides the overlay.
+//  - The overlay window is created once, reused, never made key and never
+//    steals the key window; clock date formatters are cached.
+//  - Screen-off activation is deferred ~0.45 s so we verify the device is
+//    really locked & blanked before waking the panel at low brightness.
+//  - Brightness / idle-sleep changes are balanced on every path.
 
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
@@ -19,8 +24,11 @@
     do { if ([LuminaPrefs sharedPrefs].debugEnabled) \
         NSLog(@"[Lumina] %s: " fmt, __PRETTY_FUNCTION__, ##__VA_ARGS__); } while (0)
 
-#define kLuminaAODBrightness 0.20f
-#define kLuminaGestureTag    0xC0CACE1
+#define kLuminaAODBrightness        0.20f
+#define kLuminaGestureTag           0xC0CACE1
+#define kLuminaActivationDelay      0.45
+#define kLuminaSelfWakeGuard        3.0
+#define kLuminaDeactivateCooldown   2.0
 
 static char kLuminaGestureAssocKey;
 
@@ -33,22 +41,34 @@ static BOOL LuminaIsMarkedGesture(UIGestureRecognizer *g) {
     return [v isKindOfClass:[NSNumber class]] && [v integerValue] == kLuminaGestureTag;
 }
 
-#pragma mark - AOD window state
+#pragma mark - AOD state
 
 static UIWindow *aodWindow = nil;
 static UILabel *aodClock = nil;
 static UILabel *aodDate = nil;
 static NSTimer *aodTimer = nil;
 static BOOL aodActive = NO;
+static BOOL screenBlanked = NO;
+static BOOL idleSleepPrevented = NO;
+static BOOL pendingActivation = NO;
+static NSUInteger activationGeneration = 0;
+static NSTimeInterval suppressSelfWakeUntil = 0.0;
+static NSTimeInterval suppressAutoActivateUntil = 0.0;
 static NSTimeInterval aodActivatedAt = 0.0;
 static CGFloat aodSavedBrightness = -1.0;
+static NSDateFormatter *gClockFormatter = nil;
+static NSDateFormatter *gDateFormatter = nil;
 
 static void LuminaUpdateFace(void);
-static void LuminaFade(double alpha, double duration);
-static void LuminaShowAOD(void);
-static void LuminaHideAOD(void);
+static void LuminaTick(void);
 static void LuminaActivateAOD(BOOL wakeScreen);
 static void LuminaDeactivateAOD(BOOL allowSleep);
+static void LuminaPrepareWindow(void);
+static void LuminaFadeTo(double alpha, double duration);
+static BOOL LuminaIsDeviceLocked(void);
+static BOOL LuminaIsEnabled(void);
+
+#pragma mark - Timer target / double-tap target
 
 @interface LuminaTimerStub : NSObject
 + (instancetype)sharedStub;
@@ -67,14 +87,16 @@ static void LuminaDeactivateAOD(BOOL allowSleep);
 }
 
 - (void)theTick {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        LuminaUpdateFace();
-    });
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            LuminaTick();
+        });
+        return;
+    }
+    LuminaTick();
 }
 
 @end
-
-#pragma mark - Double-tap target
 
 @interface LuminaTapTarget : NSObject
 + (instancetype)shared;
@@ -95,14 +117,15 @@ static void LuminaDeactivateAOD(BOOL allowSleep);
 - (void)handleDoubleTap:(UITapGestureRecognizer *)recognizer {
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
-            if (![LuminaPrefs boolForKey:@"enabled" defaultValue:YES]) return;
             if (aodActive) {
                 LuminaDeactivateAOD(YES);
                 CocxaceLog(@"Lumina", @"info", @"double_tap", @"AOD hidden after double tap");
-            } else {
-                LuminaActivateAOD(NO);
-                CocxaceLog(@"Lumina", @"info", @"double_tap", @"AOD shown after double tap");
+                return;
             }
+            if (!LuminaIsEnabled()) return;
+            if (!LuminaIsDeviceLocked()) return; // never on the Home Screen
+            LuminaActivateAOD(NO);
+            CocxaceLog(@"Lumina", @"info", @"double_tap", @"AOD shown after double tap");
         } @catch (NSException *e) {
             CocxaceLog(@"Lumina", @"error", @"exception", @"%@", e);
         }
@@ -111,35 +134,66 @@ static void LuminaDeactivateAOD(BOOL allowSleep);
 
 @end
 
-#pragma mark - AOD rendering
+#pragma mark - Prefs / lock / backlight helpers
 
-static void LuminaUpdateFace(void) {
+static BOOL LuminaSafetyDisabled(void) {
+    BOOL off = NO;
+    CFTypeRef v = CFPreferencesCopyAppValue(CFSTR("safetyDisabled"), CFSTR("com.cocxace.lumina"));
+    if (v) {
+        if (CFGetTypeID(v) == CFBooleanGetTypeID()) off = CFBooleanGetValue((CFBooleanRef)v);
+        CFRelease(v);
+    }
+    return off;
+}
+
+static BOOL LuminaIsEnabled(void) {
+    if (LuminaSafetyDisabled()) return NO;
+    return [LuminaPrefs boolForKey:@"enabled" defaultValue:YES];
+}
+
+// SBLockScreenManager: isUILocked (iOS 10-12). Returns NO when the class is
+// unavailable so we fail safe: no lock confirmation = no AOD over the home screen.
+static BOOL LuminaIsDeviceLocked(void) {
     @try {
-        NSDateFormatter *clock = [[NSDateFormatter alloc] init];
-        [clock setDateFormat:@"HH:mm"];
-        aodClock.text = [clock stringFromDate:[NSDate date]];
-
-        NSDateFormatter *date = [[NSDateFormatter alloc] init];
-        [date setDateFormat:@"EEE, d MMM"];
-        aodDate.text = [date stringFromDate:[NSDate date]];
-    } @catch (NSException *e) {}
+        Class mgrClass = objc_getClass("SBLockScreenManager");
+        if (!mgrClass) return NO;
+        SEL sharedSel = sel_registerName("sharedInstance");
+        if (![mgrClass respondsToSelector:sharedSel]) return NO;
+        id mgr = ((id (*)(id, SEL))objc_msgSend)((id)mgrClass, sharedSel);
+        if (!mgr) return NO;
+        SEL lockedSel = sel_registerName("isUILocked");
+        if ([mgr respondsToSelector:lockedSel]) {
+            return ((BOOL (*)(id, SEL))objc_msgSend)(mgr, lockedSel);
+        }
+        SEL visibleSel = sel_registerName("isLockScreenVisible");
+        if ([mgr respondsToSelector:visibleSel]) {
+            return ((BOOL (*)(id, SEL))objc_msgSend)(mgr, visibleSel);
+        }
+    } @catch (NSException *e) {
+    }
+    return NO;
 }
-
-static void LuminaFade(double alpha, double duration) {
-    if (!aodWindow) return;
-    [UIView animateWithDuration:duration animations:^{
-        aodWindow.alpha = alpha;
-        aodDate.alpha = [LuminaPrefs boolForKey:@"showDate" defaultValue:YES] ? 1.0 : 0.0;
-    }];
-}
-
-#pragma mark - Backlight / idle helpers (private, runtime-guarded)
 
 static id LuminaBacklightController(void) {
     Class bc = objc_getClass("SBBacklightController");
     if (!bc) return nil;
-    if (![bc respondsToSelector:@selector(sharedInstance)]) return nil;
-    return [bc performSelector:@selector(sharedInstance)];
+    SEL sharedSel = sel_registerName("sharedInstance");
+    if (![bc respondsToSelector:sharedSel]) return nil;
+    return ((id (*)(id, SEL))objc_msgSend)((id)bc, sharedSel);
+}
+
+static BOOL LuminaScreenIsOn(void) {
+    @try {
+        id ctrl = LuminaBacklightController();
+        if (!ctrl) return NO;
+        SEL sel = sel_registerName("screenIsOn");
+        if ([ctrl respondsToSelector:sel]) {
+            return ((BOOL (*)(id, SEL))objc_msgSend)(ctrl, sel);
+        }
+    } @catch (NSException *e) {
+    }
+    // Unknown: rely on the notification-derived screenBlanked flag.
+    return NO;
 }
 
 static void LuminaWakeScreen(void) {
@@ -151,10 +205,10 @@ static void LuminaWakeScreen(void) {
             ((void (*)(id, SEL, long long))objc_msgSend)(ctrl, turnOn, 0LL);
         } else {
             SEL legacy = sel_registerName("turnOnBacklight");
-            if ([ctrl respondsToSelector:legacy])
+            if ([ctrl respondsToSelector:legacy]) {
                 ((void (*)(id, SEL))objc_msgSend)(ctrl, legacy);
+            }
         }
-        CocxaceLog(@"Lumina", @"info", @"wake", @"screen woken for AOD");
     } @catch (NSException *e) {
         CocxaceLog(@"Lumina", @"error", @"exception", @"%@", e);
     }
@@ -164,122 +218,270 @@ static void LuminaPreventSleep(void) {
     @try {
         id ctrl = LuminaBacklightController();
         SEL sel = sel_registerName("preventIdleSleep");
-        if (ctrl && [ctrl respondsToSelector:sel])
+        if (ctrl && [ctrl respondsToSelector:sel]) {
             ((void (*)(id, SEL))objc_msgSend)(ctrl, sel);
-    } @catch (NSException *e) {}
+            idleSleepPrevented = YES;
+        }
+    } @catch (NSException *e) {
+    }
 }
 
 static void LuminaAllowSleep(void) {
     @try {
         id ctrl = LuminaBacklightController();
         SEL sel = sel_registerName("allowIdleSleep");
-        if (ctrl && [ctrl respondsToSelector:sel])
+        if (ctrl && [ctrl respondsToSelector:sel]) {
             ((void (*)(id, SEL))objc_msgSend)(ctrl, sel);
-    } @catch (NSException *e) {}
+        }
+    } @catch (NSException *e) {
+    }
+    idleSleepPrevented = NO;
 }
 
-#pragma mark - AOD show / hide
+#pragma mark - AOD rendering
 
-static void LuminaShowAOD(void) {
+static void LuminaPrepareFormatters(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        gClockFormatter = [[NSDateFormatter alloc] init];
+        gClockFormatter.dateFormat = @"HH:mm";
+        gDateFormatter = [[NSDateFormatter alloc] init];
+        gDateFormatter.dateFormat = @"EEE, d MMM";
+    });
+}
+
+static void LuminaUpdateFace(void) {
+    @try {
+        if (!aodClock) return;
+        LuminaPrepareFormatters();
+        NSDate *now = [NSDate date];
+        NSString *clockText = [gClockFormatter stringFromDate:now];
+        if (![aodClock.text isEqualToString:clockText]) {
+            aodClock.text = clockText;
+        }
+        BOOL showDate = [LuminaPrefs boolForKey:@"showDate" defaultValue:YES];
+        if (aodDate) {
+            if (aodDate.alpha != (showDate ? 1.0 : 0.0)) {
+                aodDate.alpha = showDate ? 1.0 : 0.0;
+            }
+            if (showDate) {
+                NSString *dateText = [gDateFormatter stringFromDate:now];
+                if (![aodDate.text isEqualToString:dateText]) {
+                    aodDate.text = dateText;
+                }
+            }
+        }
+    } @catch (NSException *e) {
+    }
+}
+
+static void LuminaPrepareWindow(void) {
     if (aodWindow) return;
-    if (![LuminaPrefs boolForKey:@"enabled" defaultValue:YES]) return;
+    LuminaPrepareFormatters();
 
-    aodWindow = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
-    aodWindow.windowLevel = 2000.f;
-    aodWindow.backgroundColor = [UIColor blackColor];
-    aodWindow.alpha = 0.0;
-    aodWindow.userInteractionEnabled = YES;
-    aodWindow.rootViewController = [[UIViewController alloc] init];
-    aodWindow.hidden = NO;
-    [aodWindow makeKeyAndVisible];
+    CGRect bounds = [UIScreen mainScreen].bounds;
+    if (bounds.size.width <= 0.0 || bounds.size.height <= 0.0) bounds = CGRectMake(0, 0, 320, 568);
 
-    CGFloat W = [UIScreen mainScreen].bounds.size.width;
-    CGFloat H = [UIScreen mainScreen].bounds.size.height;
+    UIWindow *win = [[UIWindow alloc] initWithFrame:bounds];
+    win.windowLevel = UIWindowLevelAlert - 1.0;
+    win.backgroundColor = [UIColor blackColor];
+    win.alpha = 0.0;
+    win.hidden = YES;
+    win.userInteractionEnabled = YES;
+    win.opaque = YES;
+    win.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+
+    CGFloat W = bounds.size.width;
+    CGFloat H = bounds.size.height;
 
     aodClock = [[UILabel alloc] initWithFrame:CGRectMake(0, H * 0.30, W, 90)];
     aodClock.textColor = [UIColor whiteColor];
     aodClock.font = [UIFont systemFontOfSize:62.0 weight:UIFontWeightUltraLight];
     aodClock.textAlignment = NSTextAlignmentCenter;
     aodClock.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleBottomMargin;
-    [aodWindow addSubview:aodClock];
+    aodClock.userInteractionEnabled = NO;
+    [win addSubview:aodClock];
 
     aodDate = [[UILabel alloc] initWithFrame:CGRectMake(0, H * 0.30 + 96.0, W, 24)];
     aodDate.textColor = [UIColor colorWithWhite:1.0 alpha:0.75];
     aodDate.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
     aodDate.textAlignment = NSTextAlignmentCenter;
     aodDate.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleBottomMargin;
-    [aodWindow addSubview:aodDate];
+    aodDate.userInteractionEnabled = NO;
+    [win addSubview:aodDate];
 
     // Double-tap on the AOD overlay hides it.
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:[LuminaTapTarget shared]
-                                                                        action:@selector(handleDoubleTap:)];
+                                                                       action:@selector(handleDoubleTap:)];
     tap.numberOfTapsRequired = 2;
     tap.numberOfTouchesRequired = 1;
     LuminaMarkGesture(tap);
-    [aodWindow addGestureRecognizer:tap];
+    [win addGestureRecognizer:tap];
+
+    aodWindow = win;
+}
+
+static void LuminaFadeTo(double alpha, double duration) {
+    if (!aodWindow) return;
+    [UIView animateWithDuration:duration
+                          delay:0
+                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+                         aodWindow.alpha = (CGFloat)alpha;
+                     }
+                     completion:^(BOOL finished) {
+                         if (!aodActive && aodWindow && aodWindow.alpha < 0.01) {
+                             aodWindow.hidden = YES;
+                         }
+                     }];
+}
+
+static void LuminaStartTimer(void) {
+    if (aodTimer) return;
+    aodTimer = [NSTimer timerWithTimeInterval:1.0
+                                       target:[LuminaTimerStub sharedStub]
+                                     selector:@selector(theTick)
+                                     userInfo:nil
+                                      repeats:YES];
+    [[NSRunLoop mainRunLoop] addTimer:aodTimer forMode:NSRunLoopCommonModes];
+}
+
+static void LuminaStopTimer(void) {
+    if (aodTimer) {
+        [aodTimer invalidate];
+        aodTimer = nil;
+    }
+}
+
+static void LuminaTick(void) {
+    if (!aodActive) return;
+    // Hard safety net: if the device is no longer locked (unlocked via Touch ID
+    // or passcode while the overlay was up), hide immediately. AOD must never
+    // stay on top of the Home Screen.
+    if (!LuminaIsDeviceLocked()) {
+        LuminaDeactivateAOD(YES);
+        CocxaceLog(@"Lumina", @"info", @"unlock", @"AOD hidden (lock state changed)");
+        return;
+    }
+    LuminaUpdateFace();
+}
+
+#pragma mark - AOD activation / deactivation
+
+static void LuminaActivateAOD(BOOL wakeScreen) {
+    if (aodActive) return;
+    if (!LuminaIsEnabled()) return;
+    // AOD is lock-screen only. Refuse to show anything while unlocked.
+    if (!LuminaIsDeviceLocked()) {
+        CocxaceLog(@"Lumina", @"info", @"aod_skip", @"not locked");
+        return;
+    }
+
+    pendingActivation = NO;
+    activationGeneration++;
+    aodActive = YES;
+    aodActivatedAt = CACurrentMediaTime();
+    screenBlanked = NO;
+
+    LuminaPrepareWindow();
+    CGRect bounds = [UIScreen mainScreen].bounds;
+    if (bounds.size.width > 0.0 && bounds.size.height > 0.0) {
+        aodWindow.frame = bounds;
+    }
+    if (aodSavedBrightness < 0.0) {
+        aodSavedBrightness = [UIScreen mainScreen].brightness;
+    }
 
     LuminaUpdateFace();
 
-    aodTimer = [NSTimer timerWithTimeInterval:1.0
-                                      target:[LuminaTimerStub sharedStub]
-                                    selector:@selector(theTick)
-                                    userInfo:nil
-                                     repeats:YES];
-    [[NSRunLoop mainRunLoop] addTimer:aodTimer forMode:NSRunLoopCommonModes];
-
-    LuminaFade([LuminaPrefs floatForKey:@"opacity" defaultValue:0.90f], 0.5);
-}
-
-static void LuminaHideAOD(void) {
-    if (!aodWindow) return;
-    [aodTimer invalidate];
-    aodTimer = nil;
-    aodWindow.hidden = YES;
-    aodWindow.rootViewController = nil;
-    aodWindow = nil;
-    aodClock = nil;
-    aodDate = nil;
-}
-
-static void LuminaActivateAOD(BOOL wakeScreen) {
-    if (aodActive || aodWindow) return;
-    if (![LuminaPrefs boolForKey:@"enabled" defaultValue:YES]) return;
-
-    aodActive = YES;
-    aodActivatedAt = CACurrentMediaTime();
-    if (aodSavedBrightness < 0.0) aodSavedBrightness = [UIScreen mainScreen].brightness;
-
-    LuminaShowAOD();
+    aodWindow.hidden = NO;
+    aodWindow.alpha = 0.0;
+    LuminaFadeTo([LuminaPrefs floatForKey:@"opacity" defaultValue:0.90f], 0.35);
+    LuminaStartTimer();
     LuminaPreventSleep();
 
     if (wakeScreen) {
-        LuminaWakeScreen();
-        // The panel needs a moment to come back after blanking; re-apply the
-        // dim level once the backlight is actually on.
+        suppressSelfWakeUntil = CACurrentMediaTime() + kLuminaSelfWakeGuard;
+        // Pre-dim so turning the panel on is not a bright flash.
         [UIScreen mainScreen].brightness = kLuminaAODBrightness;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (aodActive) [UIScreen mainScreen].brightness = kLuminaAODBrightness;
+        LuminaWakeScreen();
+        NSUInteger gen = activationGeneration;
+        // Re-apply the dim level once the panel is actually on. Both blocks are
+        // invalidated by any deactivate/re-activate (generation check).
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (!aodActive || gen != activationGeneration) return;
+            [UIScreen mainScreen].brightness = kLuminaAODBrightness;
+        });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.90 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (!aodActive || gen != activationGeneration) return;
+            [UIScreen mainScreen].brightness = kLuminaAODBrightness;
         });
     } else {
         [UIScreen mainScreen].brightness = kLuminaAODBrightness;
     }
-    CocxaceLog(@"Lumina", @"info", @"aod_on", @"wake=%d", (int)wakeScreen);
+
+    CocxaceLog(@"Lumina", @"info", @"aod_on", @"wake=%d savedBrightness=%.2f", (int)wakeScreen, (double)(aodSavedBrightness >= 0.0 ? aodSavedBrightness : -1.0));
 }
 
 static void LuminaDeactivateAOD(BOOL allowSleep) {
-    BOOL wasActive = aodActive || aodWindow != nil;
+    pendingActivation = NO;
+    activationGeneration++;
+    LuminaStopTimer();
+
+    BOOL wasActive = aodActive || (aodWindow && !aodWindow.hidden);
     aodActive = NO;
-    LuminaHideAOD();
+
+    if (aodWindow) {
+        if (aodWindow.hidden) {
+            aodWindow.alpha = 0.0;
+        } else {
+            LuminaFadeTo(0.0, 0.25);
+        }
+    }
+
     if (aodSavedBrightness >= 0.0) {
         [UIScreen mainScreen].brightness = aodSavedBrightness;
         aodSavedBrightness = -1.0;
     }
-    if (allowSleep) LuminaAllowSleep();
-    if (wasActive) CocxaceLog(@"Lumina", @"info", @"aod_off", @"allowSleep=%d", (int)allowSleep);
+    if (idleSleepPrevented) {
+        LuminaAllowSleep();
+    }
+    if (wasActive) {
+        suppressAutoActivateUntil = CACurrentMediaTime() + kLuminaDeactivateCooldown;
+        CocxaceLog(@"Lumina", @"info", @"aod_off", @"allowSleep=%d", (int)allowSleep);
+    }
+}
+
+static void LuminaScheduleActivation(void) {
+    if (aodActive || pendingActivation) return;
+    pendingActivation = YES;
+    NSUInteger gen = ++activationGeneration;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLuminaActivationDelay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (gen != activationGeneration) return;
+        pendingActivation = NO;
+        if (aodActive) return;
+        if (!screenBlanked) return;
+        if (!LuminaIsEnabled()) return;
+        if (CACurrentMediaTime() < suppressAutoActivateUntil) return;
+        if (!LuminaIsDeviceLocked()) {
+            CocxaceLog(@"Lumina", @"info", @"aod_skip", @"blanked while unlocked");
+            return;
+        }
+        if (LuminaScreenIsOn()) return; // someone already woke the screen
+        LuminaActivateAOD(YES);
+    });
 }
 
 static void LuminaDestroy(void) {
     LuminaDeactivateAOD(YES);
+    LuminaStopTimer();
+    if (aodWindow) {
+        aodWindow.hidden = YES;
+        aodWindow.alpha = 0.0;
+    }
+    aodWindow = nil;
+    aodClock = nil;
+    aodDate = nil;
     LuminaLog(@"destroy");
 }
 
@@ -294,7 +496,7 @@ static void LuminaAttachDoubleTap(UIView *view) {
         if (LuminaIsMarkedGesture(g)) return;
     }
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:[LuminaTapTarget shared]
-                                                                        action:@selector(handleDoubleTap:)];
+                                                                       action:@selector(handleDoubleTap:)];
     tap.numberOfTapsRequired = 2;
     tap.numberOfTouchesRequired = 1;
     tap.cancelsTouchesInView = NO;
@@ -308,10 +510,7 @@ static void hook_viewWillAppear(id self, SEL _cmd, BOOL animated) {
     if (orig_viewWillAppear) ((void (*)(id, SEL, BOOL))orig_viewWillAppear)(self, _cmd, animated);
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
-            CFTypeRef sf = CFPreferencesCopyAppValue(CFSTR("safetyDisabled"), CFSTR("com.cocxace.lumina"));
-            BOOL off = sf && CFGetTypeID(sf) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)sf);
-            if (sf) CFRelease(sf);
-            if (off) return;
+            if (LuminaSafetyDisabled()) return;
             if ([self isKindOfClass:[UIViewController class]]) {
                 LuminaAttachDoubleTap([(UIViewController *)self view]);
             }
@@ -325,8 +524,14 @@ static void hook_viewWillDisappear(id self, SEL _cmd, BOOL animated) {
     if (orig_viewWillDisappear) ((void (*)(id, SEL, BOOL))orig_viewWillDisappear)(self, _cmd, animated);
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
-            if (aodActive) LuminaDeactivateAOD(YES);
-        } @catch (NSException *e) {}
+            if (aodActive) {
+                LuminaDeactivateAOD(YES);
+            } else {
+                pendingActivation = NO;
+                activationGeneration++;
+            }
+        } @catch (NSException *e) {
+        }
     });
 }
 
@@ -334,41 +539,63 @@ static void hook_viewWillDisappear(id self, SEL _cmd, BOOL animated) {
 
 static void LuminaScreenCallback(CFNotificationCenterRef center, void *observer,
                                  CFStringRef name, const void *object, CFDictionaryRef userInfo) {
-    NSString *n = (__bridge NSString *)name;
+    if (!name) return;
+    NSString *n = [(__bridge NSString *)name copy];
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
             NSTimeInterval now = CACurrentMediaTime();
-            BOOL enabled = [LuminaPrefs boolForKey:@"enabled" defaultValue:YES];
 
             if ([n rangeOfString:@"hasBlankedScreen"].location != NSNotFound) {
                 if (aodActive) {
-                    // Our own wake can transiently re-post blank; ignore that.
-                    if (now - aodActivatedAt < 1.5) return;
-                    // User pressed power while AOD was on: really turn off.
-                    LuminaDeactivateAOD(YES);
-                    CocxaceLog(@"Lumina", @"info", @"screen_off", @"AOD dismissed");
+                    // Could be the panel blanking after a power press, or a
+                    // transient echo of our own wake. Check the real backlight
+                    // state shortly after instead of trusting the notification.
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        if (!aodActive) return;
+                        if (LuminaScreenIsOn()) {
+                            screenBlanked = NO; // our own wake echo; keep AOD
+                            return;
+                        }
+                        screenBlanked = YES;
+                        LuminaDeactivateAOD(YES);
+                        CocxaceLog(@"Lumina", @"info", @"screen_off", @"AOD dismissed");
+                    });
                     return;
                 }
-                if (enabled) {
-                    CocxaceLog(@"Lumina", @"info", @"screen_off", @"AOD requested");
-                    LuminaActivateAOD(YES);
-                }
+                screenBlanked = YES;
+                if (!LuminaIsEnabled()) return;
+                if (now < suppressAutoActivateUntil) return;
+                LuminaScheduleActivation();
                 return;
             }
 
             if ([n rangeOfString:@"hasUnblankedScreen"].location != NSNotFound) {
+                screenBlanked = NO;
                 if (aodActive) {
-                    if (now - aodActivatedAt < 2.0) return; // our own wake
+                    if (now < suppressSelfWakeUntil) return; // our own wake
                     LuminaDeactivateAOD(YES);
                     CocxaceLog(@"Lumina", @"info", @"screen_on", @"AOD hidden");
+                    return;
                 }
+                // External wake before the deferred activation check ran.
+                pendingActivation = NO;
+                activationGeneration++;
                 return;
             }
 
-            if ([n rangeOfString:@"unlockcomplete"].location != NSNotFound) {
-                if (aodActive) {
-                    LuminaDeactivateAOD(YES);
-                    CocxaceLog(@"Lumina", @"info", @"unlock", @"AOD hidden");
+            if ([n rangeOfString:@"lockstate"].location != NSNotFound ||
+                [n rangeOfString:@"unlockcomplete"].location != NSNotFound ||
+                [n rangeOfString:@"lockcomplete"].location != NSNotFound) {
+                // Only react to UNLOCK transitions; locking is handled by screen-off.
+                if (!LuminaIsDeviceLocked()) {
+                    screenBlanked = NO;
+                    if (aodActive) {
+                        LuminaDeactivateAOD(YES);
+                        CocxaceLog(@"Lumina", @"info", @"unlock", @"AOD hidden");
+                    } else {
+                        pendingActivation = NO;
+                        activationGeneration++;
+                    }
                 }
                 return;
             }
@@ -384,7 +611,7 @@ static void LuminaDarwinCallback(CFNotificationCenterRef center, void *observer,
                                  CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     dispatch_async(dispatch_get_main_queue(), ^{
         @try {
-            // v1.2.3: preset expansion + reset handling
+            // Preset expansion + reset handling
             NSInteger preset = -1;
             CFTypeRef pr = CFPreferencesCopyAppValue(CFSTR("preset"), CFSTR("com.cocxace.lumina"));
             if (pr) {
@@ -421,22 +648,23 @@ static void LuminaDarwinCallback(CFNotificationCenterRef center, void *observer,
                 NSLog(@"[CocxaceTweak] Lumina defaults restored");
             }
 
-            if (![LuminaPrefs boolForKey:@"enabled" defaultValue:YES]) {
+            if (!LuminaIsEnabled()) {
                 LuminaDeactivateAOD(YES);
                 return;
             }
-            if (aodWindow && aodWindow.alpha > 0.0) {
+            if (aodActive && aodWindow && !aodWindow.hidden) {
                 LuminaUpdateFace();
-                LuminaFade([LuminaPrefs floatForKey:@"opacity" defaultValue:0.90f], 0.3);
+                LuminaFadeTo([LuminaPrefs floatForKey:@"opacity" defaultValue:0.90f], 0.3);
             }
-        } @catch (NSException *e) {}
+        } @catch (NSException *e) {
+        }
     });
 }
 
 __attribute__((constructor)) static void initLumina() {
     CocxaceLog(@"Lumina", @"info", @"launch", @"process=%@", [[NSProcessInfo processInfo] processName]);
     @autoreleasepool {
-        NSLog(@"[CocxaceTweak] Lumina 1.2.6 loaded");
+        NSLog(@"[CocxaceTweak] Lumina 1.2.7 loaded");
 
         [LuminaPrefs registerDefaults];
 
@@ -447,12 +675,11 @@ __attribute__((constructor)) static void initLumina() {
                                         NULL,
                                         CFNotificationSuspensionBehaviorDeliverImmediately);
 
-        // AOD follows the real screen state:
-        //  - hasBlankedScreen   -> screen turned off (power button / auto-lock)
-        //  - hasUnblankedScreen -> screen turned back on
-        //  - unlockcomplete     -> device unlocked
+        // AOD follows the real lock + screen state.
         NSArray *screenNotifications = @[@"com.apple.springboard.hasBlankedScreen",
                                          @"com.apple.springboard.hasUnblankedScreen",
+                                         @"com.apple.springboard.lockstate",
+                                         @"com.apple.springboard.lockcomplete",
                                          @"com.apple.springboard.unlockcomplete"];
         for (NSString *name in screenNotifications) {
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
@@ -490,7 +717,8 @@ __attribute__((destructor)) static void cleanupLumina(void) {
         dispatch_async(dispatch_get_main_queue(), ^{
             @try {
                 LuminaDestroy();
-            } @catch (NSException *e) {}
+            } @catch (NSException *e) {
+            }
         });
     }
 }

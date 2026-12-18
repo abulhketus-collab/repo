@@ -39,9 +39,9 @@
                                                            preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Reset" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-        // v1.2.3 defaults — must mirror GlintPrefs registerDefaults
+        // v1.2.9 defaults — must mirror GlintPrefs registerDefaults
         NSDictionary<NSString *, id> *defaults = @{
-            @"prefsVersion": @(3),
+            @"prefsVersion": @(4),
             @"enableGlint": @(YES),
             @"glintShowNotifications": @(YES),
             @"glintShowCharging": @(YES),
@@ -65,7 +65,9 @@
             @"glintSpringDamping": @(18.0),
             @"glintAutoCollapseDelay": @(4.0),
             @"glintHapticOnTap": @(YES),
-            @"glintDebug": @(NO)
+            @"glintDebug": @(NO),
+            @"glintIOS10Enabled": @(YES),
+            @"safetyDisabled": @(NO)
         };
         for (NSString *key in defaults) {
             CFPreferencesSetAppValue((CFStringRef)key, (__bridge CFTypeRef)defaults[key], GLINT_PREFS_ID);

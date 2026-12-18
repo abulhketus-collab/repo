@@ -4,7 +4,7 @@
 #import "CocxaceLog.h"
 
 #define GLINT_APP_ID CFSTR("com.cocxace.glint")
-#define GLINT_PREFS_VERSION 3
+#define GLINT_PREFS_VERSION 4
 #define GLINT_RELOAD_NOTIFICATION CFSTR("com.cocxace.glint/reload")
 
 #define GlintLog(fmt, ...) \
@@ -12,10 +12,11 @@
         NSLog(@"[GlintPrefs] %@: " fmt, @(__PRETTY_FUNCTION__), ##__VA_ARGS__); } while (0)
 
 static void (^gGlintReloadBlock)(void) = nil;
+static BOOL gGlintReloadObserverInstalled = NO;
 
 static void GlintReloadCallback(CFNotificationCenterRef center, void *observer,
                                 CFStringRef name, const void *object, CFDictionaryRef userInfo) {
-    void (^block)(void) = (__bridge void (^)(void))observer;
+    void (^block)(void) = gGlintReloadBlock;
     if (block) block();
 }
 
@@ -37,14 +38,17 @@ static void GlintReloadCallback(CFNotificationCenterRef center, void *observer,
 
 - (instancetype)init {
     if (self = [super init]) {
-        CFDictionaryRef appPrefs = CFPreferencesCopyAppValue(GLINT_APP_ID, GLINT_APP_ID);
-        if (appPrefs) {
-            CFNumberRef ver = CFDictionaryGetValue(appPrefs, CFSTR("prefsVersion"));
-            if (ver) CFNumberGetValue(ver, kCFNumberNSIntegerType, &_prefsVersion);
-            CFBooleanRef dbg = CFDictionaryGetValue(appPrefs, CFSTR("glintDebug"));
-            if (dbg) _debugEnabled = CFBooleanGetValue(dbg);
-            CFRelease(appPrefs);
+        CFTypeRef ver = CFPreferencesCopyAppValue(CFSTR("prefsVersion"), GLINT_APP_ID);
+        if (ver && CFGetTypeID(ver) == CFNumberGetTypeID()) {
+            CFNumberGetValue((CFNumberRef)ver, kCFNumberNSIntegerType, &_prefsVersion);
         }
+        if (ver) CFRelease(ver);
+
+        CFTypeRef dbg = CFPreferencesCopyAppValue(CFSTR("glintDebug"), GLINT_APP_ID);
+        if (dbg && CFGetTypeID(dbg) == CFBooleanGetTypeID()) {
+            _debugEnabled = CFBooleanGetValue((CFBooleanRef)dbg);
+        }
+        if (dbg) CFRelease(dbg);
     }
     return self;
 }
@@ -76,22 +80,39 @@ static void GlintReloadCallback(CFNotificationCenterRef center, void *observer,
         @"glintAutoCollapseDelay": @(4.f),
         @"glintHapticOnTap": @(YES),
         @"glintDebug": @(NO),
-        @"glintIOS10Enabled": @(NO)
+        @"glintIOS10Enabled": @(YES),
+        @"safetyDisabled": @(NO)
     };
     for (NSString *key in defs) {
-        if (CFPreferencesCopyAppValue((__bridge CFStringRef)key, GLINT_APP_ID) == NULL) {
+        CFTypeRef existing = CFPreferencesCopyAppValue((__bridge CFStringRef)key, GLINT_APP_ID);
+        if (existing == NULL) {
             CFPreferencesSetAppValue((__bridge CFStringRef)key,
                                      (__bridge CFPropertyListRef)defs[key], GLINT_APP_ID);
+        } else {
+            CFRelease(existing);
         }
     }
     CFPreferencesAppSynchronize(GLINT_APP_ID);
 }
 
+// v4: Glint 1.2.9 fixes the iOS 10 window geometry bug. Earlier builds had
+// the island off-screen on iOS 10; older prefs may also carry safetyDisabled=YES
+// written automatically by the old startup exception handler. Migrate once:
+// enable the iOS 10 path and clear the auto-set kill switch.
 + (void)migratePrefsIfNeeded {
-    GlintPrefs *p = [self sharedPrefs];
-    if (p->_prefsVersion < GLINT_PREFS_VERSION) {
-        GlintLog(@"migrating prefs from %ld to %ld", (long)p->_prefsVersion, (long)GLINT_PREFS_VERSION);
-        [self setInteger:GLINT_PREFS_VERSION forKey:@"prefsVersion"];
+    NSInteger ver = 0;
+    CFTypeRef val = CFPreferencesCopyAppValue(CFSTR("prefsVersion"), GLINT_APP_ID);
+    if (val && CFGetTypeID(val) == CFNumberGetTypeID()) {
+        CFNumberGetValue((CFNumberRef)val, kCFNumberNSIntegerType, &ver);
+    }
+    if (val) CFRelease(val);
+
+    if (ver < GLINT_PREFS_VERSION) {
+        CFPreferencesSetAppValue(CFSTR("glintIOS10Enabled"), kCFBooleanTrue, GLINT_APP_ID);
+        CFPreferencesSetAppValue(CFSTR("safetyDisabled"), kCFBooleanFalse, GLINT_APP_ID);
+        CFPreferencesSetAppValue(CFSTR("prefsVersion"), (__bridge CFPropertyListRef)@(GLINT_PREFS_VERSION), GLINT_APP_ID);
+        CFPreferencesAppSynchronize(GLINT_APP_ID);
+        NSLog(@"[GlintPrefs] migrated prefs from %ld to %d", (long)ver, GLINT_PREFS_VERSION);
     }
 }
 
@@ -102,13 +123,13 @@ static void GlintReloadCallback(CFNotificationCenterRef center, void *observer,
 }
 
 + (void)setInteger:(NSInteger)value forKey:(NSString *)key {
-    CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFNumberRef)@(value), GLINT_APP_ID);
+    CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)@(value), GLINT_APP_ID);
     CFPreferencesAppSynchronize(GLINT_APP_ID);
     [self postReloadNotification];
 }
 
 + (void)setFloat:(CGFloat)value forKey:(NSString *)key {
-    CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFNumberRef)@(value), GLINT_APP_ID);
+    CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)@(value), GLINT_APP_ID);
     CFPreferencesAppSynchronize(GLINT_APP_ID);
     [self postReloadNotification];
 }
@@ -158,8 +179,10 @@ static void GlintReloadCallback(CFNotificationCenterRef center, void *observer,
 
 + (void)installDarwinReloadObserver:(void (^)(void))block {
     gGlintReloadBlock = block ? [block copy] : nil;
+    if (gGlintReloadObserverInstalled) return;
+    gGlintReloadObserverInstalled = YES;
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
-                                    (__bridge void *)gGlintReloadBlock,
+                                    NULL,
                                     GlintReloadCallback,
                                     GLINT_RELOAD_NOTIFICATION,
                                     NULL,

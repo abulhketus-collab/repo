@@ -143,7 +143,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Reset</string>
-			<key>footerText</key><string>Reset restores every option above to the safe v1.0.3 defaults (60 fps off, thermal and auto-disable on).</string>
+			<key>footerText</key><string>Reset restores every option above to the safe v1.0.7 defaults (60 fps off, thermal and auto-disable on).</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSButtonCell</string>
@@ -158,7 +158,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>footerAlignment</key><integer>1</integer>
-			<key>footerText</key><string>Cam60Enabler5s 1.0.3 by @cocxace — profiles, slow-mo, bitrate control, self-protection.</string>
+			<key>footerText</key><string>Cam60Enabler5s 1.0.7 by @cocxace — profiles, slow-mo, bitrate control, self-protection, Liquid Glass Cam60 camera.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>

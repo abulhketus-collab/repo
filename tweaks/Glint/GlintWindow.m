@@ -3,43 +3,55 @@
 #import "GlintStateManager.h"
 #import <QuartzCore/QuartzCore.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import <math.h>
 #import <os/log.h>
 #import "CocxaceLog.h"
 
-#define kGlintPillWidth        120.f
-#define kGlintPillHeight        32.f
-#define kGlintMinimalSize       16.f
-#define kGlintExpandedWidth    360.f
+// v1.2.9 layout:
+// The window itself is ALWAYS a full-screen, transparent, non-key overlay at
+// screen bounds. The island is a clipped capsule container positioned at the
+// top-center of the screen (below the status bar). Touches outside the capsule
+// pass straight through via -hitTest:withEvent:.
 
-#define kGlintCornerRadiusCollapsed 16.f
-#define kGlintCornerRadiusExpanded  24.f
+#define kGlintCollapsedWidth      126.f
+#define kGlintCollapsedHeight      34.f
+#define kGlintExpandedMaxWidth    360.f
+#define kGlintExpandedMaxRadius    38.f
+#define kGlintScreenEdgeInset      16.f
+#define kGlintTopGap                4.f
 
 #define kGlintWaveCount 5
-
-static const char *kGlintLog = "GlintWindow";
-
-@interface SBLockScreenManager : NSObject
-- (BOOL)isUILocked;
-@end
+#define kGlintWaveWidth  3.f
+#define kGlintWaveGap    3.f
 
 #define GlintWinLog(fmt, ...) \
     do { if ([GlintPrefs debugEnabled]) \
         NSLog(@"[GlintWin] %@: " fmt, @(__PRETTY_FUNCTION__), ##__VA_ARGS__); } while(0)
 
 @interface GlintWindow ()
+{
+    CGSize _screenSize;
+    CGFloat _topInset;
+    CGFloat _waveBaseHeights[kGlintWaveCount];
+    BOOL _isShown;
+    BOOL _isExpanded;
+    BOOL _waveActive;
+}
 
-@property (nonatomic, strong) CAShapeLayer *pillLayer;
-@property (nonatomic, strong) CAShapeLayer *glowRing;
+@property (nonatomic, strong) UIView *islandView;
 @property (nonatomic, strong) UIVisualEffectView *backdropView;
+@property (nonatomic, strong) CAShapeLayer *glowRing;
 @property (nonatomic, strong) UIImageView *iconView;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *subtitleLabel;
 @property (nonatomic, strong) NSArray<CALayer *> *waveLayers;
 @property (nonatomic, strong) UIView *minimalDotView;
 
-@property (nonatomic, assign) BOOL isVisible;
 @property (nonatomic, assign) GlintStateType currentType;
-@property (nonatomic, strong) NSTimer *autoCollapseTimer;
+@property (nonatomic, copy, nullable) NSString *currentKey;
+@property (nonatomic, copy, nullable) NSString *currentTitle;
+@property (nonatomic, copy, nullable) NSString *currentSubtitle;
+@property (nonatomic, strong, nullable) NSTimer *autoCollapseTimer;
 
 @end
 
@@ -49,7 +61,6 @@ static GlintWindow *_sharedWindow = nil;
 
 + (instancetype)sharedWindow {
     if (!_sharedWindow) {
-        // initWithFrame: already calls commonInit — do not call it twice.
         _sharedWindow = [[self alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
     }
     return _sharedWindow;
@@ -63,156 +74,424 @@ static GlintWindow *_sharedWindow = nil;
 }
 
 - (void)commonInit {
-    self.windowLevel = 2000.f;
+    // Never move the window itself: keep it glued to the full screen.
+    _screenSize = [[UIScreen mainScreen] bounds].size;
+    if (_screenSize.width <= 0.f || _screenSize.height <= 0.f) {
+        _screenSize = CGSizeMake(320.f, 568.f);
+    }
+    _topInset = 20.f;
+
+    self.frame = CGRectMake(0, 0, _screenSize.width, _screenSize.height);
+    self.windowLevel = UIWindowLevelAlert + 1.f;
     self.backgroundColor = [UIColor clearColor];
     self.opaque = NO;
     self.userInteractionEnabled = YES;
+    self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.hidden = YES;
-    self.rootViewController = [[UIViewController alloc] init];
 
-    _pillLayer = [CAShapeLayer layer];
-    _pillLayer.fillColor = [UIColor colorWithWhite:0.12f alpha:0.88f].CGColor;
-    _pillLayer.shadowColor = [UIColor blackColor].CGColor;
-    _pillLayer.shadowOpacity = 0.5f;
-    _pillLayer.shadowRadius = 10.f;
-    _pillLayer.shadowOffset = CGSizeMake(0, 4);
-    [self.layer addSublayer:_pillLayer];
-
-    // v1.2.3: colored glow ring around the island (rainbow / blink capable)
-    _glowRing = [CAShapeLayer layer];
-    _glowRing.fillColor = [UIColor clearColor].CGColor;
-    _glowRing.lineWidth = 2.0;
-    _glowRing.hidden = YES;
-    [self.layer insertSublayer:_glowRing above:_pillLayer];
-
-    [self buildContent];
-    [self addGestures];
+    [self buildIsland];
     [self updatePosition];
     [self applyGlowPrefs];
+
     __weak typeof(self) weakSelf = self;
     [GlintPrefs installDarwinReloadObserver:^{
         dispatch_async(dispatch_get_main_queue(), ^{
-            [weakSelf applyGlowPrefs];
+            GlintWindow *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            [strongSelf updatePosition];
+            [strongSelf applyGlowPrefs];
+            if (strongSelf->_isShown) {
+                [strongSelf applyLayoutForSize:(strongSelf->_isExpanded ? [strongSelf expandedSize] : [strongSelf collapsedSize])
+                                      expanded:strongSelf->_isExpanded];
+            }
         });
     }];
-    self.hidden = YES;
+
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(handleSystemLayoutChange:)
+                                                 name:UIApplicationDidChangeStatusBarOrientationNotification
+                                               object:nil];
 }
 
-- (void)buildContent {
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+#pragma mark - Build
+
+- (void)buildIsland {
+    _islandView = [[UIView alloc] initWithFrame:CGRectZero];
+    _islandView.backgroundColor = [UIColor colorWithWhite:0.07f alpha:0.92f];
+    _islandView.clipsToBounds = YES;
+    _islandView.userInteractionEnabled = YES;
+    _islandView.layer.cornerRadius = kGlintCollapsedHeight / 2.f;
+    _islandView.layer.shadowColor = [UIColor blackColor].CGColor;
+    _islandView.layer.shadowOpacity = 0.45f;
+    _islandView.layer.shadowRadius = 8.f;
+    _islandView.layer.shadowOffset = CGSizeMake(0, 4);
+    [self addSubview:_islandView];
+
+    // Blur material sitting above the dark fill.
     _backdropView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
-    _backdropView.layer.masksToBounds = YES;
-    [self addSubview:_backdropView];
+    _backdropView.userInteractionEnabled = NO;
+    _backdropView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [_islandView addSubview:_backdropView];
+
+    // Colored glow ring (stroke only, sits inside the clipped capsule).
+    _glowRing = [CAShapeLayer layer];
+    _glowRing.fillColor = [UIColor clearColor].CGColor;
+    _glowRing.lineWidth = 2.f;
+    _glowRing.hidden = YES;
+    [_islandView.layer addSublayer:_glowRing];
+
+    // Equalizer bars for now-playing state.
+    NSMutableArray<CALayer *> *waves = [NSMutableArray arrayWithCapacity:kGlintWaveCount];
+    for (NSInteger i = 0; i < kGlintWaveCount; i++) {
+        CALayer *wave = [CALayer layer];
+        CGFloat bh = 5.f + (CGFloat)(i % 3) * 4.f;
+        _waveBaseHeights[i] = bh;
+        wave.bounds = CGRectMake(0, 0, kGlintWaveWidth, bh);
+        wave.position = CGPointMake(0, 0);
+        wave.backgroundColor = [UIColor colorWithWhite:1.f alpha:0.92f].CGColor;
+        wave.cornerRadius = kGlintWaveWidth / 2.f;
+        wave.hidden = YES;
+        [_islandView.layer addSublayer:wave];
+        [waves addObject:wave];
+    }
+    _waveLayers = [waves copy];
 
     _iconView = [[UIImageView alloc] init];
-    _iconView.contentMode = UIViewContentModeScaleAspectFit;
+    _iconView.contentMode = UIViewContentModeScaleAspectFill;
     _iconView.layer.masksToBounds = YES;
-    [self addSubview:_iconView];
+    _iconView.layer.cornerRadius = 12.f;
+    _iconView.hidden = YES;
+    [_islandView addSubview:_iconView];
 
     _titleLabel = [[UILabel alloc] init];
-    _titleLabel.font = [UIFont boldSystemFontOfSize:16];
+    _titleLabel.font = [UIFont boldSystemFontOfSize:17.f];
     _titleLabel.textColor = [UIColor whiteColor];
     _titleLabel.backgroundColor = [UIColor clearColor];
     _titleLabel.numberOfLines = 1;
-    _titleLabel.minimumScaleFactor = 0.75f;
+    _titleLabel.minimumScaleFactor = 0.72f;
     _titleLabel.adjustsFontSizeToFitWidth = YES;
-    [self addSubview:_titleLabel];
+    _titleLabel.hidden = YES;
+    [_islandView addSubview:_titleLabel];
 
     _subtitleLabel = [[UILabel alloc] init];
-    _subtitleLabel.font = [UIFont systemFontOfSize:13];
-    _subtitleLabel.textColor = [UIColor colorWithWhite:0.9f alpha:1.0f];
+    _subtitleLabel.font = [UIFont systemFontOfSize:14.f];
+    _subtitleLabel.textColor = [UIColor colorWithWhite:0.90f alpha:1.f];
     _subtitleLabel.backgroundColor = [UIColor clearColor];
     _subtitleLabel.numberOfLines = 1;
     _subtitleLabel.minimumScaleFactor = 0.7f;
     _subtitleLabel.adjustsFontSizeToFitWidth = YES;
-    [self addSubview:_subtitleLabel];
+    _subtitleLabel.hidden = YES;
+    [_islandView addSubview:_subtitleLabel];
 
-    _minimalDotView = [[UIView alloc] init];
-    _minimalDotView.layer.cornerRadius = kGlintMinimalSize / 2.f;
+    _minimalDotView = [[UIView alloc] initWithFrame:CGRectZero];
+    _minimalDotView.layer.cornerRadius = 5.f;
     _minimalDotView.layer.masksToBounds = YES;
-    _minimalDotView.backgroundColor = [UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0];
-    _minimalDotView.alpha = 0;
-    [self addSubview:_minimalDotView];
+    _minimalDotView.backgroundColor = [UIColor colorWithRed:0.f green:0.48f blue:1.f alpha:1.f];
+    _minimalDotView.userInteractionEnabled = NO;
+    _minimalDotView.hidden = YES;
+    [_islandView addSubview:_minimalDotView];
 
-    // --- Эквалайзер (now-playing волны) ---
-    NSMutableArray<CALayer *> *waves = [NSMutableArray array];
-    CGFloat totalW = 0.f;
-    for (NSInteger i = 0; i < kGlintWaveCount; i++) {
-        CALayer *wave = [CALayer layer];
-        CGFloat bw = 3.f;
-        CGFloat bh = 4.f + (arc4random_uniform(6)) * 2.f; // 4..14
-        wave.frame = CGRectMake(totalW, 0, bw, bh);
-        wave.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.9f].CGColor;
-        wave.cornerRadius = bw / 2.f;
-        wave.hidden = YES;
-        [self.layer addSublayer:wave];
-        [waves addObject:wave];
-        totalW += bw + 3.f;
-    }
-    _waveLayers = [waves copy];
+    [self addGestures];
 }
 
 - (void)addGestures {
     UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleTap:)];
     tap.numberOfTapsRequired = 1;
-    [self addGestureRecognizer:tap];
+    [_islandView addGestureRecognizer:tap];
 
     UITapGestureRecognizer *doubleTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleTap:)];
     doubleTap.numberOfTapsRequired = 2;
     [tap requireGestureRecognizerToFail:doubleTap];
-    [self addGestureRecognizer:doubleTap];
+    [_islandView addGestureRecognizer:doubleTap];
 
     UISwipeGestureRecognizer *swipeUp = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipe:)];
     swipeUp.direction = UISwipeGestureRecognizerDirectionUp;
-    [self addGestureRecognizer:swipeUp];
+    [_islandView addGestureRecognizer:swipeUp];
+
     UISwipeGestureRecognizer *swipeDown = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipe:)];
     swipeDown.direction = UISwipeGestureRecognizerDirectionDown;
-    [self addGestureRecognizer:swipeDown];
+    [_islandView addGestureRecognizer:swipeDown];
+}
+
+#pragma mark - Geometry
+
+- (CGSize)collapsedSize {
+    return CGSizeMake(kGlintCollapsedWidth, kGlintCollapsedHeight);
+}
+
+- (CGSize)expandedSize {
+    CGSize screen = _screenSize;
+    if (screen.width <= 0.f) screen = [[UIScreen mainScreen] bounds].size;
+    if (screen.width <= 0.f) screen = CGSizeMake(320.f, 568.f);
+
+    CGFloat w = MIN(kGlintExpandedMaxWidth, screen.width - kGlintScreenEdgeInset);
+    if (w < 180.f) w = MAX(120.f, screen.width - 8.f);
+
+    CGFloat h = [GlintPrefs floatForKey:@"glintExpandedHeight" defaultValue:140.f];
+    if (h < 100.f) h = 100.f;
+    if (h > screen.height * 0.42f) h = screen.height * 0.42f;
+    return CGSizeMake(w, h);
+}
+
+- (CGFloat)cornerRadiusForExpanded:(BOOL)expanded size:(CGSize)size {
+    if (!expanded) return size.height / 2.f;
+    return MIN(kGlintExpandedMaxRadius, size.height * 0.42f);
+}
+
+- (CGRect)rectForSize:(CGSize)size {
+    CGSize screen = _screenSize;
+    if (screen.width <= 0.f) screen = [[UIScreen mainScreen] bounds].size;
+    CGFloat x = roundf((screen.width - size.width) / 2.f);
+    CGFloat y = _topInset + kGlintTopGap;
+    return CGRectMake(x, y, size.width, size.height);
 }
 
 - (void)updatePosition {
-    CGSize screen = [[UIScreen mainScreen] bounds].size;
-    CGRect statusBarFrame = [[UIApplication sharedApplication] statusBarFrame];
-    CGFloat topInset = statusBarFrame.size.height > 0 ? statusBarFrame.size.height : 20.f;
-    CGFloat cx = screen.width / 2.f;
-    CGFloat cy = topInset + 12.f + kGlintPillHeight / 2.f;
-    self.center = CGPointMake(cx, cy);
+    CGRect bounds = [[UIScreen mainScreen] bounds];
+    if (bounds.size.width <= 0.f || bounds.size.height <= 0.f) bounds = CGRectMake(0, 0, 320.f, 568.f);
+    _screenSize = bounds.size;
+
+    CGFloat top = 20.f;
+    @try {
+        CGRect sb = [[UIApplication sharedApplication] statusBarFrame];
+        CGFloat h = sb.size.height;
+        // SpringBoard can report odd status bar rects; keep a sane inset.
+        if (h > 0.f && h <= 64.f) top = h;
+    } @catch (NSException *e) { }
+    _topInset = top;
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    if (!CGRectEqualToRect(self.frame, CGRectMake(0, 0, _screenSize.width, _screenSize.height))) {
+        self.frame = CGRectMake(0, 0, _screenSize.width, _screenSize.height);
+    }
+    if (_islandView && _isShown) {
+        CGSize size = _isExpanded ? [self expandedSize] : [self collapsedSize];
+        CGRect f = [self rectForSize:size];
+        _islandView.frame = f;
+        CGFloat radius = [self cornerRadiusForExpanded:_isExpanded size:size];
+        _islandView.layer.cornerRadius = radius;
+        _islandView.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, size.width, size.height) cornerRadius:radius].CGPath;
+    }
+    [CATransaction commit];
 }
 
-- (CGRect)collapsedFrame {
-    return CGRectMake(0, 0, kGlintPillWidth, kGlintPillHeight);
+- (void)handleSystemLayoutChange:(NSNotification *)note {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!_isShown) {
+            [self updatePosition];
+        } else {
+            [self updatePosition];
+            [self applyLayoutForSize:(_isExpanded ? [self expandedSize] : [self collapsedSize]) expanded:_isExpanded];
+        }
+    });
 }
-- (CGRect)expandedFrame {
-    return CGRectMake(0, 0, kGlintExpandedWidth, [GlintPrefs floatForKey:@"glintExpandedHeight" defaultValue:140.f]);
+
+- (BOOL)isVisible {
+    return _isShown && !self.hidden;
 }
+
+#pragma mark - Hit testing (only the capsule is interactive)
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (self.hidden || self.alpha < 0.01f || !_islandView || _islandView.hidden) return nil;
+    UIView *hit = [super hitTest:point withEvent:event];
+    if (!hit || hit == self) return nil;
+    UIView *v = hit;
+    while (v) {
+        if (v == _islandView) return hit;
+        v = v.superview;
+    }
+    return nil;
+}
+
+#pragma mark - Show / hide / expand / collapse
 
 - (void)showState:(nullable GlintState *)state animated:(BOOL)animated {
     @autoreleasepool {
-        if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO]) {
-            self.hidden = YES;
-            return;
-        }
-        if (![GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) {
-            self.hidden = YES;
-            return;
-        }
-
-        // Dynamic Island and the timer must stay visible on the lock screen.
-        GlintStateType type = state ? state.type : GlintStateNone;
-
-        // Всегда обновляем UI, даже если тип тот же — контент может быть другим (новое уведомление)
-        self.currentType = type;
-        self.hidden = NO;
         @try {
-            [self populateWithState:state];
-            [self animateToType:type animated:animated];
+            if ([GlintPrefs boolForKey:@"safetyDisabled" defaultValue:NO] ||
+                ![GlintPrefs boolForKey:@"enableGlint" defaultValue:YES]) {
+                [self hideIslandAnimated:NO];
+                return;
+            }
+
+            GlintState *st = state;
+            if (!st || st.type == GlintStateNone) {
+                [self hideIslandAnimated:animated];
+                return;
+            }
+
+            BOOL wasShown = _isShown;
+            BOOL sameKeyType = wasShown &&
+                               st.type == self.currentType &&
+                               st.key.length > 0 &&
+                               self.currentKey.length > 0 &&
+                               [st.key isEqualToString:self.currentKey];
+            BOOL sameText = sameKeyType &&
+                            [(st.title ?: @"") isEqualToString:(self.currentTitle ?: @"")] &&
+                            [(st.subtitle ?: @"") isEqualToString:(self.currentSubtitle ?: @"")];
+
+            // Timer ticks / battery percentage updates must not re-expand or
+            // reset the auto-collapse timer; just refresh the text in place.
+            if (sameKeyType && (sameText || st.type == GlintStateTimer || st.type == GlintStateCharging)) {
+                if (wasShown) {
+                    self.currentTitle = st.title;
+                    self.currentSubtitle = st.subtitle;
+                    [self populateWithState:st];
+                    [self applyLayoutForSize:(_isExpanded ? [self expandedSize] : [self collapsedSize]) expanded:_isExpanded];
+                    return;
+                }
+            }
+
+            self.currentType = st.type;
+            self.currentKey = st.key;
+            self.currentTitle = st.title;
+            self.currentSubtitle = st.subtitle;
+
+            [self updatePosition];
+            self.hidden = NO;
+            self.alpha = 1.f;
+
+            if (!wasShown) {
+                _isShown = YES;
+                _isExpanded = NO;
+                _islandView.hidden = NO;
+                _islandView.alpha = 1.f;
+                [_islandView.layer removeAnimationForKey:@"opacity"];
+                CGSize compact = [self collapsedSize];
+                CGFloat compactRadius = compact.height / 2.f;
+                [CATransaction begin];
+                [CATransaction setDisableActions:YES];
+                _islandView.frame = [self rectForSize:compact];
+                _islandView.layer.cornerRadius = compactRadius;
+                _islandView.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, compact.width, compact.height) cornerRadius:compactRadius].CGPath;
+                [CATransaction commit];
+                [self applyLayoutForSize:compact expanded:NO];
+            }
+
+            [self populateWithState:st];
+            [self setExpanded:YES animated:animated];
             [self scheduleAutoCollapse];
-            GlintWinLog(@"show state %ld animated=%d", (long)type, animated);
+            GlintWinLog(@"show state %ld key=%@", (long)st.type, st.key);
         } @catch (NSException *e) {
             // Never crash SpringBoard because of a cosmetic island update.
             NSLog(@"[Glint] showState error: %@", e);
             CocxaceLog(@"Glint", @"error", @"exception", @"%@", e);
             self.hidden = YES;
+            _isShown = NO;
         }
+    }
+}
+
+- (void)setExpanded:(BOOL)expanded animated:(BOOL)animated {
+    if (!_islandView) return;
+    CGSize size = expanded ? [self expandedSize] : [self collapsedSize];
+    CGRect targetFrame = [self rectForSize:size];
+    CGFloat targetRadius = [self cornerRadiusForExpanded:expanded size:size];
+
+    CGRect oldFrame = _islandView.frame;
+    CGFloat oldRadius = _islandView.layer.cornerRadius;
+    BOOL canAnimate = animated && _isShown && !self.hidden && !CGRectEqualToRect(oldFrame, targetFrame);
+
+    _isExpanded = expanded;
+    [self applyLayoutForSize:size expanded:expanded];
+
+    UIBezierPath *newPath = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, size.width, size.height) cornerRadius:targetRadius];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _islandView.layer.cornerRadius = targetRadius;
+    _islandView.layer.shadowPath = newPath.CGPath;
+    [CATransaction commit];
+
+    if (!canAnimate) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        _islandView.frame = targetFrame;
+        [CATransaction commit];
+        return;
+    }
+
+    CFTimeInterval duration = expanded ? 0.46 : 0.30;
+    UIBezierPath *oldPath = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, oldFrame.size.width, oldFrame.size.height) cornerRadius:oldRadius];
+    [self addBasicAnimation:@"cornerRadius" layer:_islandView.layer from:@(oldRadius) to:@(targetRadius) duration:duration];
+    [self addBasicAnimation:@"shadowPath" layer:_islandView.layer from:(__bridge id)oldPath.CGPath to:(__bridge id)newPath.CGPath duration:duration];
+
+    [UIView animateWithDuration:duration
+                          delay:0
+         usingSpringWithDamping:(expanded ? 0.80 : 0.88)
+          initialSpringVelocity:0.30
+                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                     animations:^{
+                         _islandView.frame = targetFrame;
+                     }
+                     completion:nil];
+}
+
+- (void)addBasicAnimation:(NSString *)keyPath layer:(CALayer *)layer from:(id)from to:(id)to duration:(CFTimeInterval)duration {
+    if (!layer || !keyPath) return;
+    CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:keyPath];
+    anim.fromValue = from;
+    anim.toValue = to;
+    anim.duration = duration;
+    anim.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [layer addAnimation:anim forKey:keyPath];
+}
+
+- (void)collapseAnimated:(BOOL)animated {
+    if (!_isShown) return;
+    [self setExpanded:NO animated:animated];
+}
+
+- (void)hideIslandAnimated:(BOOL)animated {
+    [self autoCollapseTimerInvalidate];
+    BOOL wasShown = _isShown;
+    _isShown = NO;
+    _isExpanded = NO;
+    _waveActive = NO;
+    self.currentKey = nil;
+    self.currentTitle = nil;
+    self.currentSubtitle = nil;
+    [self setWavesVisible:NO];
+    [self setBeatPulseActive:NO];
+    if (!wasShown || self.hidden) {
+        self.hidden = YES;
+        _islandView.alpha = 1.f;
+        return;
+    }
+    if (animated) {
+        [UIView animateWithDuration:0.22
+                              delay:0
+                            options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                         animations:^{
+                             _islandView.alpha = 0.f;
+                         }
+                         completion:^(BOOL finished) {
+                             if (!_isShown) {
+                                 self.hidden = YES;
+                                 _islandView.alpha = 1.f;
+                             }
+                         }];
+    } else {
+        self.hidden = YES;
+        _islandView.alpha = 1.f;
+    }
+}
+
+#pragma mark - Content
+
+- (UIColor *)accentColorForType:(GlintStateType)type {
+    switch (type) {
+        case GlintStateTorch:    return [UIColor yellowColor];
+        case GlintStateCharging: return [UIColor orangeColor];
+        case GlintStateMusic:    return [UIColor redColor];
+        case GlintStateTimer:    return [UIColor colorWithRed:0.25f green:0.80f blue:1.f alpha:1.f];
+        case GlintStateNotification: return [UIColor colorWithRed:0.25f green:0.55f blue:1.f alpha:1.f];
+        default: return [UIColor colorWithRed:0.f green:0.48f blue:1.f alpha:1.f];
     }
 }
 
@@ -221,7 +500,7 @@ static GlintWindow *_sharedWindow = nil;
         _iconView.image = nil;
         _titleLabel.text = nil;
         _subtitleLabel.text = nil;
-        _minimalDotView.hidden = YES;
+        _waveActive = NO;
         [self setWavesVisible:NO];
         [self setBeatPulseActive:NO];
         return;
@@ -232,40 +511,124 @@ static GlintWindow *_sharedWindow = nil;
     _subtitleLabel.text = state.subtitle;
 
     BOOL isMusic = (state.type == GlintStateMusic);
-    BOOL playing = state ? state.isPlaying : NO;
-    [self setWavesVisible:(isMusic && playing)];
+    BOOL playing = state.isPlaying;
+    _waveActive = (isMusic && playing);
     BOOL beatPulse = [GlintPrefs boolForKey:@"glintBeatPulse" defaultValue:YES];
     [self setBeatPulseActive:(isMusic && playing && beatPulse)];
 
-    NSString *glintPosition = [GlintPrefs stringForKey:@"glintPosition" defaultValue:@"top"];
-    if ([glintPosition isEqualToString:@"minimal"]) {
-        _minimalDotView.hidden = NO;
-        _minimalDotView.backgroundColor = (state.type == GlintStateTorch) ? [UIColor yellowColor] :
-                                            (state.type == GlintStateCharging) ? [UIColor orangeColor] :
-                                            (state.type == GlintStateMusic) ? [UIColor redColor] :
-                                            [UIColor blueColor];
-    } else {
-        _minimalDotView.hidden = YES;
-    }
+    _minimalDotView.backgroundColor = [self accentColorForType:state.type];
+}
 
-    // Расположить волны справа в текущем bounds окна
-    if (isMusic && playing) {
-        CGRect rect = self.bounds;
-        CGFloat startX = rect.size.width - 40.f;
-        CGFloat step = 6.f;
-        for (NSInteger i = 0; i < _waveLayers.count; i++) {
-            CALayer *wave = _waveLayers[i];
-            wave.frame = CGRectMake(startX + i * step, (rect.size.height - wave.frame.size.height) / 2.f, wave.frame.size.width, wave.frame.size.height);
-            if (![wave animationForKey:@"waveScale"]) {
-                CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:@"transform.scale.y"];
-                anim.fromValue = @(0.5f);
-                anim.toValue = @(1.8f);
-                anim.duration = 0.35f + (0.1f * (arc4random_uniform(100) / 100.0f));
-                anim.autoreverses = YES;
-                anim.repeatCount = HUGE_VALF;
-                anim.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-                [wave addAnimation:anim forKey:@"waveScale"];
+- (void)applyLayoutForSize:(CGSize)size expanded:(BOOL)expanded {
+    if (!_islandView) return;
+    CGFloat w = size.width;
+    CGFloat h = size.height;
+    CGFloat radius = [self cornerRadiusForExpanded:expanded size:size];
+    BOOL minimal = [[GlintPrefs stringForKey:@"glintPosition" defaultValue:@"top"] isEqualToString:@"minimal"];
+    BOOL hasIcon = (_iconView.image != nil);
+
+    // _backdropView uses flexible autoresizing and tracks _islandView.bounds.
+
+    // Glow ring follows the capsule bounds.
+    CGFloat ringInset = 1.5f;
+    CGFloat ringW = MAX(0.f, w - ringInset * 2.f);
+    CGFloat ringH = MAX(0.f, h - ringInset * 2.f);
+    CGFloat ringRadius = MAX(0.f, radius - ringInset);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _glowRing.frame = CGRectMake(ringInset, ringInset, ringW, ringH);
+    _glowRing.path = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, ringW, ringH) cornerRadius:ringRadius].CGPath;
+    [CATransaction commit];
+
+    if (expanded) {
+        if (minimal) {
+            _iconView.hidden = YES;
+            _titleLabel.hidden = YES;
+            _subtitleLabel.hidden = YES;
+            _minimalDotView.hidden = NO;
+            _minimalDotView.frame = CGRectMake((w - 20.f) / 2.f, (h - 20.f) / 2.f, 20.f, 20.f);
+            _minimalDotView.layer.cornerRadius = 10.f;
+            [self setWavesVisible:NO];
+        } else {
+            CGFloat pad = 16.f;
+            CGFloat iconSize = 46.f;
+            CGFloat labelX = pad;
+            if (hasIcon) {
+                _iconView.hidden = NO;
+                _iconView.frame = CGRectMake(pad, (h - iconSize) / 2.f, iconSize, iconSize);
+                _iconView.layer.cornerRadius = 12.f;
+                labelX = pad + iconSize + 12.f;
+            } else {
+                _iconView.hidden = YES;
             }
+
+            _titleLabel.hidden = NO;
+            _subtitleLabel.hidden = NO;
+            _minimalDotView.hidden = YES;
+            _titleLabel.font = [UIFont boldSystemFontOfSize:17.f];
+            _subtitleLabel.font = [UIFont systemFontOfSize:14.f];
+
+            CGFloat wavesReserve = _waveActive ? 46.f : 0.f;
+            CGFloat labelW = MAX(60.f, w - labelX - pad - wavesReserve);
+            _titleLabel.frame = CGRectMake(labelX, h / 2.f - 25.f, labelW, 22.f);
+            _subtitleLabel.frame = CGRectMake(labelX, h / 2.f + 1.f, labelW, 19.f);
+
+            if (_waveActive) {
+                [self layoutWavesVisible:YES width:w height:h];
+            } else {
+                [self setWavesVisible:NO];
+            }
+        }
+    } else {
+        // Compact pill: small icon on the left + accent dot on the right.
+        _titleLabel.hidden = YES;
+        _subtitleLabel.hidden = YES;
+        [self setWavesVisible:NO];
+        if (minimal) {
+            _iconView.hidden = YES;
+            _minimalDotView.hidden = NO;
+            _minimalDotView.frame = CGRectMake((w - 12.f) / 2.f, (h - 12.f) / 2.f, 12.f, 12.f);
+            _minimalDotView.layer.cornerRadius = 6.f;
+        } else if (hasIcon) {
+            _iconView.hidden = NO;
+            _iconView.frame = CGRectMake(7.f, (h - 22.f) / 2.f, 22.f, 22.f);
+            _iconView.layer.cornerRadius = 6.f;
+            _minimalDotView.hidden = NO;
+            _minimalDotView.frame = CGRectMake(w - 18.f, (h - 8.f) / 2.f, 8.f, 8.f);
+            _minimalDotView.layer.cornerRadius = 4.f;
+        } else {
+            _iconView.hidden = YES;
+            _minimalDotView.hidden = NO;
+            _minimalDotView.frame = CGRectMake((w - 10.f) / 2.f, (h - 10.f) / 2.f, 10.f, 10.f);
+            _minimalDotView.layer.cornerRadius = 5.f;
+        }
+    }
+}
+
+- (void)layoutWavesVisible:(BOOL)visible width:(CGFloat)w height:(CGFloat)h {
+    if (!visible) {
+        [self setWavesVisible:NO];
+        return;
+    }
+    CGFloat total = _waveLayers.count * kGlintWaveWidth + (_waveLayers.count - 1) * kGlintWaveGap;
+    CGFloat startX = w - 16.f - total;
+    CGFloat cy = h / 2.f;
+    for (NSInteger i = 0; i < _waveLayers.count; i++) {
+        CALayer *wave = _waveLayers[i];
+        CGFloat baseH = _waveBaseHeights[i];
+        wave.hidden = NO;
+        wave.bounds = CGRectMake(0, 0, kGlintWaveWidth, baseH);
+        wave.position = CGPointMake(startX + i * (kGlintWaveWidth + kGlintWaveGap) + kGlintWaveWidth / 2.f, cy);
+        wave.cornerRadius = kGlintWaveWidth / 2.f;
+        if (![wave animationForKey:@"waveScale"]) {
+            CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:@"transform.scale.y"];
+            anim.fromValue = @(0.45f);
+            anim.toValue = @(1.55f);
+            anim.duration = 0.32f + 0.07f * i;
+            anim.autoreverses = YES;
+            anim.repeatCount = HUGE_VALF;
+            anim.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+            [wave addAnimation:anim forKey:@"waveScale"];
         }
     }
 }
@@ -281,113 +644,31 @@ static GlintWindow *_sharedWindow = nil;
     }
 }
 
-- (void)animateToType:(GlintStateType)type animated:(BOOL)animated {
-    CGRect targetRect = [self expandedFrame];
-    CGFloat targetRadius = kGlintCornerRadiusExpanded;
+#pragma mark - Glow engine (any color / rainbow / blink)
 
-    if (!animated) {
-        _pillLayer.frame = targetRect;
-        _pillLayer.cornerRadius = targetRadius;
-        _pillLayer.path = [UIBezierPath bezierPathWithRoundedRect:targetRect cornerRadius:targetRadius].CGPath;
-        [self layoutContentForRect:targetRect];
-        self.alpha = (type == GlintStateNone) ? 0.f : 1.f;
-        return;
-    }
-
-    CASpringAnimation *spring = [CASpringAnimation animationWithKeyPath:@"bounds"];
-    spring.mass = 1.f;
-    spring.stiffness = [GlintPrefs floatForKey:@"glintSpringStiffness" defaultValue:180.f];
-    spring.damping = [GlintPrefs floatForKey:@"glintSpringDamping" defaultValue:18.f];
-    spring.initialVelocity = 0.f;
-    spring.fromValue = [NSValue valueWithCGRect:_pillLayer.bounds];
-    spring.toValue = [NSValue valueWithCGRect:targetRect];
-    spring.duration = spring.settlingDuration;
-    spring.fillMode = kCAFillModeForwards;
-    spring.removedOnCompletion = NO;
-
-    CABasicAnimation *radius = [CABasicAnimation animationWithKeyPath:@"cornerRadius"];
-    radius.fromValue = @(_pillLayer.cornerRadius);
-    radius.toValue = @(targetRadius);
-    radius.duration = spring.duration;
-    radius.fillMode = kCAFillModeForwards;
-    radius.removedOnCompletion = NO;
-
-    CAAnimationGroup *group = [CAAnimationGroup animation];
-    group.animations = @[spring, radius];
-    group.duration = spring.duration;
-    group.fillMode = kCAFillModeForwards;
-    group.removedOnCompletion = NO;
-
-    [_pillLayer addAnimation:group forKey:@"glintPillSpring"];
-    [CATransaction begin];
-    [CATransaction setAnimationDuration:spring.duration];
-    _pillLayer.frame = targetRect;
-    _pillLayer.cornerRadius = targetRadius;
-    _pillLayer.path = [UIBezierPath bezierPathWithRoundedRect:targetRect cornerRadius:targetRadius].CGPath;
-    [self layoutContentForRect:targetRect];
-    self.alpha = 1.f;
-    [CATransaction commit];
-}
-
-- (void)layoutContentForRect:(CGRect)rect {
-    _backdropView.frame = rect;
-    _pillLayer.frame = rect;
-    _pillLayer.cornerRadius = rect.size.height / 2.f;
-    _pillLayer.path = [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:rect.size.height / 2.f].CGPath;
-
-    CGFloat padding = 12.f;
-    _iconView.frame = CGRectMake(padding, (rect.size.height - 40) / 2.f, 40, 40);
-    _iconView.layer.cornerRadius = 8.f;
-
-    CGFloat labelX = padding + 40 + 10;
-    CGFloat labelW = rect.size.width - labelX - padding;
-    _titleLabel.frame = CGRectMake(labelX, padding + 2, labelW, 20);
-    _subtitleLabel.frame = CGRectMake(labelX, rect.size.height - padding - 18, labelW, 18);
-
-    _minimalDotView.frame = CGRectMake((rect.size.width - kGlintMinimalSize) / 2.f,
-                                       (rect.size.height - kGlintMinimalSize) / 2.f,
-                                       kGlintMinimalSize, kGlintMinimalSize);
-
-    // v1.2.3: shadow follows the pill shape (no square shadow artifacts)
-    _pillLayer.shadowPath = _pillLayer.path;
-    _backdropView.layer.cornerRadius = rect.size.height / 2.f;
-
-    if (_glowRing) {
-        CGRect ringRect = CGRectInset(rect, -2.f, -2.f);
-        _glowRing.frame = ringRect;
-        _glowRing.path = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, ringRect.size.width, ringRect.size.height)
-                                                    cornerRadius:ringRect.size.height / 2.f].CGPath;
-        _glowRing.hidden = NO;
-    }
-}
-
-#pragma mark - v1.2.3 Glow engine (any color / rainbow / blink)
-
-// Re-applies all glow preferences. Called on init and on the Darwin
-// "com.cocxace.glint/reload" notification, so changes from Settings are live.
 - (void)applyGlowPrefs {
-    if (!_pillLayer) return;
+    if (!_islandView) return;
+    CALayer *host = _islandView.layer;
     @try {
         BOOL enabled  = [GlintPrefs boolForKey:@"glintGlowEnabled" defaultValue:YES];
-        CGFloat strength = [GlintPrefs floatForKey:@"glintGlowStrength" defaultValue:55.f] / 100.f; // 0..1
+        CGFloat strength = [GlintPrefs floatForKey:@"glintGlowStrength" defaultValue:55.f] / 100.f;
         CGFloat glowRadius = [GlintPrefs floatForKey:@"glintGlowRadius" defaultValue:14.f];
         BOOL rainbow   = [GlintPrefs boolForKey:@"glintGlowRainbow" defaultValue:NO];
         BOOL blink     = [GlintPrefs boolForKey:@"glintGlowBlink" defaultValue:NO];
-        CGFloat speed  = [GlintPrefs floatForKey:@"glintGlowSpeed" defaultValue:5.f];   // 1..10
-        CGFloat hue1   = [GlintPrefs floatForKey:@"glintGlowHue"  defaultValue:190.f];  // 0..360
-        CGFloat hue2   = [GlintPrefs floatForKey:@"glintGlowHue2" defaultValue:258.f];  // 0..360
+        CGFloat speed  = [GlintPrefs floatForKey:@"glintGlowSpeed" defaultValue:5.f];
+        CGFloat hue1   = [GlintPrefs floatForKey:@"glintGlowHue"  defaultValue:190.f];
+        CGFloat hue2   = [GlintPrefs floatForKey:@"glintGlowHue2" defaultValue:258.f];
 
-        // Always start from a clean slate so old animations never linger
-        [_pillLayer removeAnimationForKey:@"glintGlowRainbow"];
-        [_pillLayer removeAnimationForKey:@"glintGlowBlink"];
+        [host removeAnimationForKey:@"glintGlowRainbow"];
+        [host removeAnimationForKey:@"glintGlowBlink"];
         [_glowRing removeAnimationForKey:@"glintGlowRainbow"];
         [_glowRing removeAnimationForKey:@"glintGlowBlink"];
 
         if (!enabled) {
-            _pillLayer.shadowColor  = [UIColor blackColor].CGColor;
-            _pillLayer.shadowOpacity = 0.35f;
-            _pillLayer.shadowRadius  = 6.f;
-            _pillLayer.shadowOffset  = CGSizeMake(0, 4);
+            host.shadowColor = [UIColor blackColor].CGColor;
+            host.shadowOpacity = 0.40f;
+            host.shadowRadius = 7.f;
+            host.shadowOffset = CGSizeMake(0, 4);
             _glowRing.hidden = YES;
             return;
         }
@@ -396,31 +677,29 @@ static GlintWindow *_sharedWindow = nil;
         UIColor *c2 = [UIColor colorWithHue:hue2 / 360.f saturation:0.85f brightness:1.f alpha:1.f];
 
         CGFloat baseOpacity = 0.25f + 0.55f * strength;
-
-        _pillLayer.shadowColor   = c1.CGColor;
-        _pillLayer.shadowOpacity = baseOpacity;
-        _pillLayer.shadowRadius  = glowRadius;
-        _pillLayer.shadowOffset  = CGSizeZero;
+        host.shadowColor = c1.CGColor;
+        host.shadowOpacity = baseOpacity;
+        host.shadowRadius = glowRadius;
+        host.shadowOffset = CGSizeZero;
 
         _glowRing.strokeColor = c2.CGColor;
-        _glowRing.lineWidth   = 1.5f + 1.5f * strength;
-        if (self.bounds.size.width > 0) _glowRing.hidden = NO;
+        _glowRing.lineWidth = 1.5f + 1.5f * strength;
+        _glowRing.hidden = NO;
 
         if (rainbow) {
-            // 13-stop hue wheel on the shadow color + ring stroke color.
-            // Duration from the speed slider: 1 => 13s, 10 => 4s.
             NSMutableArray *stops = [NSMutableArray arrayWithCapacity:13];
             for (NSInteger i = 0; i <= 12; i++) {
                 UIColor *c = [UIColor colorWithHue:(i % 12) / 12.f saturation:0.9f brightness:1.f alpha:1.f];
-                [stops addObject:(id)c.CGColor];
+                [stops addObject:(__bridge id)c.CGColor];
             }
             CGFloat dur = MAX(2.0, 14.0 - speed);
+
             CAKeyframeAnimation *shadow = [CAKeyframeAnimation animationWithKeyPath:@"shadowColor"];
             shadow.values = stops;
             shadow.duration = dur;
             shadow.repeatCount = HUGE_VALF;
             shadow.calculationMode = kCAAnimationLinear;
-            [_pillLayer addAnimation:shadow forKey:@"glintGlowRainbow"];
+            [host addAnimation:shadow forKey:@"glintGlowRainbow"];
 
             CAKeyframeAnimation *ring = [CAKeyframeAnimation animationWithKeyPath:@"strokeColor"];
             ring.values = stops;
@@ -431,14 +710,13 @@ static GlintWindow *_sharedWindow = nil;
         }
 
         if (blink) {
-            // "1 second on / 1 second off": discrete 2s cycle, no fades
             CAKeyframeAnimation *shadowBlink = [CAKeyframeAnimation animationWithKeyPath:@"shadowOpacity"];
             shadowBlink.values = @[ @(baseOpacity), @(0.0f) ];
             shadowBlink.keyTimes = @[ @0.0f, @0.5f ];
             shadowBlink.duration = 2.0;
             shadowBlink.repeatCount = HUGE_VALF;
             shadowBlink.calculationMode = kCAAnimationDiscrete;
-            [_pillLayer addAnimation:shadowBlink forKey:@"glintGlowBlink"];
+            [host addAnimation:shadowBlink forKey:@"glintGlowBlink"];
 
             CAKeyframeAnimation *ringBlink = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
             ringBlink.values = @[ @1.0f, @(0.0f) ];
@@ -449,24 +727,20 @@ static GlintWindow *_sharedWindow = nil;
             [_glowRing addAnimation:ringBlink forKey:@"glintGlowBlink"];
         }
     } @catch (NSException *e) {
-        // Never risk Safe Mode over cosmetics
         GlintWinLog(@"applyGlowPrefs exception: %@", e);
     }
 }
 
-#pragma mark - v1.2.3 Beat pulse
+#pragma mark - Beat pulse
 
-// Cosmetic beat pulse while music is visible: a subtle 0.5s scale loop
-// on the pill + backdrop. Real FFT taps are not available in SpringBoard,
-// so this is the smooth, safe approximation.
 - (void)setBeatPulseActive:(BOOL)active {
-    NSArray<CALayer *> *targets = @[_pillLayer, _backdropView.layer];
+    NSArray<CALayer *> *targets = @[_iconView.layer, _minimalDotView.layer];
     for (CALayer *l in targets) {
         if (!l) continue;
         if (active) {
             if ([l animationForKey:@"glintBeat"]) continue;
             CAKeyframeAnimation *beat = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
-            beat.values  = @[ @1.0f, @1.022f, @1.0f ];
+            beat.values  = @[ @1.0f, @1.07f, @1.0f ];
             beat.keyTimes = @[ @0.0f, @0.5f, @1.0f ];
             beat.duration = 0.5f;
             beat.repeatCount = HUGE_VALF;
@@ -478,10 +752,12 @@ static GlintWindow *_sharedWindow = nil;
     }
 }
 
+#pragma mark - Auto collapse
+
 - (void)scheduleAutoCollapse {
     [self autoCollapseTimerInvalidate];
     CGFloat delay = [GlintPrefs floatForKey:@"glintAutoCollapseDelay" defaultValue:4.f];
-    if (delay <= 0) return;
+    if (delay <= 0.f) return;
     _autoCollapseTimer = [NSTimer scheduledTimerWithTimeInterval:delay
                                                           target:self
                                                         selector:@selector(autoCollapseFire)
@@ -497,48 +773,56 @@ static GlintWindow *_sharedWindow = nil;
 }
 
 - (void)autoCollapseFire {
+    _autoCollapseTimer = nil;
     [self collapseAnimated:YES];
 }
 
-- (void)collapseAnimated:(BOOL)animated {
-    self.currentType = GlintStateNone;
-    [self animateToType:GlintStateNone animated:animated];
-    [self scheduleAutoCollapse];
-}
+#pragma mark - Teardown
 
 - (void)destroy {
     GlintWinLog(@"destroy");
     [self autoCollapseTimerInvalidate];
+    _isShown = NO;
+    _isExpanded = NO;
+    _waveActive = NO;
     [self setWavesVisible:NO];
     [self setBeatPulseActive:NO];
-    _waveLayers = nil;
-    [_pillLayer removeAnimationForKey:@"glintGlowRainbow"];
-    [_pillLayer removeAnimationForKey:@"glintGlowBlink"];
-    [_glowRing removeAnimationForKey:@"glintGlowRainbow"];
-    [_glowRing removeAnimationForKey:@"glintGlowBlink"];
+    [_islandView.layer removeAllAnimations];
+    [_glowRing removeAllAnimations];
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    for (UIGestureRecognizer *g in self.gestureRecognizers) [self removeGestureRecognizer:g];
+    for (UIGestureRecognizer *g in _islandView.gestureRecognizers) [_islandView removeGestureRecognizer:g];
 
-    _pillLayer = nil;
-    _glowRing = nil;
+    [_islandView removeFromSuperview];
+    _islandView = nil;
     _backdropView = nil;
+    _glowRing = nil;
     _iconView = nil;
     _titleLabel = nil;
     _subtitleLabel = nil;
     _minimalDotView = nil;
+    _waveLayers = nil;
+    _currentKey = nil;
+    _currentTitle = nil;
+    _currentSubtitle = nil;
 
-    self.rootViewController = nil;
     self.hidden = YES;
-
     _sharedWindow = nil;
     GlintWinLog(@"window destroyed");
 }
 
+#pragma mark - Gestures
+
 - (void)handleTap:(UITapGestureRecognizer *)g {
     GlintState *top = [[GlintStateManager sharedManager] topState];
-    if (!top || top.type == GlintStateNone) return;
+    if (!top || top.type == GlintStateNone || !_isShown) return;
     if ([GlintPrefs boolForKey:@"glintHapticOnTap" defaultValue:YES]) {
         AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
+    }
+    if (!_isExpanded) {
+        // Tap on the compact pill brings the details back.
+        [self setExpanded:YES animated:YES];
+        [self scheduleAutoCollapse];
+        return;
     }
     [self collapseAnimated:YES];
     if (top.bundleID && top.bundleID.length) {

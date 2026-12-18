@@ -410,7 +410,7 @@ static UIImage *GlintBadgeCircle(CGFloat diameter, UIColor *fillColor, UIColor *
             NSMutableArray *stops = [NSMutableArray arrayWithCapacity:13];
             for (NSInteger i = 0; i <= 12; i++) {
                 UIColor *c = [UIColor colorWithHue:(i % 12) / 12.0 saturation:0.9 brightness:1.0 alpha:1.0];
-                [stops addObject:(id)c.CGColor];
+                [stops addObject:(__bridge id)c.CGColor];
             }
             CAKeyframeAnimation *shAnim = [CAKeyframeAnimation animationWithKeyPath:@"shadowColor"];
             shAnim.values = stops;

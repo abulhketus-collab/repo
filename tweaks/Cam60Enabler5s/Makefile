@@ -30,7 +30,7 @@ include $(THEOS_MAKE_PATH)/bundle.mk
 
 # Camera app (AVCaptureSession, 60 FPS format when available)
 APPLICATION_NAME = Cam60Camera
-Cam60Camera_FILES = app/CameraApp.m
+Cam60Camera_FILES = app/CameraApp.m CocxaceLog.m
 Cam60Camera_FRAMEWORKS = UIKit AVFoundation Photos CoreMedia
 Cam60Camera_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
 Cam60Camera_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png

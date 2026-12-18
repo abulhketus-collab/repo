@@ -32,13 +32,20 @@
     NSDictionary *defs = @{
         @"enabled": @(YES),
         @"opacity": @(0.90),
+        @"opacityChoice": @(3),
         @"showDate": @(YES),
-        @"luminaDebug": @(NO)
+        @"preset": @(-1),
+        @"resetDefaults": @(NO),
+        @"luminaDebug": @(NO),
+        @"safetyDisabled": @(NO)
     };
     for (NSString *key in defs) {
-        if (CFPreferencesCopyAppValue((__bridge CFStringRef)key, LUMINA_APP_ID) == NULL) {
+        CFTypeRef existing = CFPreferencesCopyAppValue((__bridge CFStringRef)key, LUMINA_APP_ID);
+        if (existing == NULL) {
             CFPreferencesSetAppValue((__bridge CFStringRef)key,
                                      (__bridge CFPropertyListRef)defs[key], LUMINA_APP_ID);
+        } else {
+            CFRelease(existing);
         }
     }
     CFPreferencesAppSynchronize(LUMINA_APP_ID);

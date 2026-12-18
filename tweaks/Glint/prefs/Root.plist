@@ -296,7 +296,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>label</key><string>Reset</string>
-			<key>footerText</key><string>Reset restores every option on this page to the Glint 1.2.3 defaults.</string>
+			<key>footerText</key><string>Reset restores every option on this page to the Glint 1.2.9 defaults.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSButtonCell</string>
@@ -311,7 +311,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>footerAlignment</key><integer>1</integer>
-			<key>footerText</key><string>Glint 1.2.3 by @cocxace — timer next to the clock, song artwork, beat pulse, full glow engine.</string>
+			<key>footerText</key><string>Glint 1.2.9 by @cocxace — fixed iOS 10 island layout, timer, artwork, beat pulse, full glow engine.</string>
 		</dict>
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
@@ -324,14 +324,6 @@
 			<key>defaults</key><string>com.cocxace.glint</string>
 			<key>key</key><string>safetyDisabled</string>
 			<key>label</key><string>Emergency Disable</string>
-			<key>PostNotification</key><string>com.cocxace.glint/reload</string>
-		</dict>
-		<dict>
-			<key>cell</key><string>PSSwitchCell</string>
-			<key>default</key><false/>
-			<key>defaults</key><string>com.cocxace.glint</string>
-			<key>key</key><string>glintIOS10Enabled</string>
-			<key>label</key><string>iOS 10 Experimental</string>
 			<key>PostNotification</key><string>com.cocxace.glint/reload</string>
 		</dict>
 	</array>
