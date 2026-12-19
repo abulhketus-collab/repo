@@ -816,6 +816,8 @@ static UIFont *MBMono(CGFloat size) {
     NSArray<NSString *> *_tabKeys;
     NSInteger _selectedTab;
     MBGlossButton *_iosFilterBtn;
+    MBGlossButton *_sortBtn;
+    NSInteger _sortMode; // 0=Top, 1=A-Z, 2=Size
     BOOL _onlyCompatibleIOS;
 
     UITableView *_tableView;
@@ -843,7 +845,7 @@ static UIFont *MBMono(CGFloat size) {
     [self refreshAppSyncBanner];
     [self syncRemoteCatalogSilent:YES];
 
-    CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.3.0 opened (localApps=%lu appSync=%d ios=%@)",
+    CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.4.0 opened (localApps=%lu appSync=%d ios=%@)",
                (unsigned long)_allEntries.count,
                (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
                [[UIDevice currentDevice] systemVersion]);
@@ -876,13 +878,13 @@ static UIFont *MBMono(CGFloat size) {
     _logoLabel = [[UILabel alloc] init];
     _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
     _logoLabel.textColor = [UIColor whiteColor];
-    _logoLabel.text = @"✦ MINTBOX '95 v1.3";
+    _logoLabel.text = @"✦ MINTBOX '95 v1.4";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
     _subHeaderLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold];
     _subHeaderLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.90];
-    _subHeaderLabel.text = @"WHITE-MINT IPA STORE · iOS 10-12";
+    _subHeaderLabel.text = @"LEGACY APP STORE · 1470+ APPS · iOS 10-12";
     [_headerView addSubview:_subHeaderLabel];
 
     _addURLBtn = [[MBGlossButton alloc] initWithTitle:@"+IPA"];
@@ -933,6 +935,14 @@ static UIFont *MBMono(CGFloat size) {
     _iosFilterBtn.primaryStyle = _onlyCompatibleIOS;
     [_iosFilterBtn addTarget:self action:@selector(toggleIOSFilter) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:_iosFilterBtn];
+
+    _sortMode = 0;
+    _sortBtn = [[MBGlossButton alloc] initWithTitle:@"★Топ"];
+    _sortBtn.titleLabel.font = [UIFont boldSystemFontOfSize:9.5];
+    _sortBtn.contentEdgeInsets = UIEdgeInsetsMake(2, 3, 2, 3);
+    _sortBtn.primaryStyle = NO;
+    [_sortBtn addTarget:self action:@selector(cycleSortMode) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_sortBtn];
 
     // Category tabs
     NSArray<NSString *> *titles = @[ @"ВСЕ", @"ИИ/ПОРТЫ", @"ИГРЫ", @"ВЕБ/СОЦ", @"УТИЛИТЫ" ];
@@ -996,8 +1006,10 @@ static UIFont *MBMono(CGFloat size) {
     _appSyncBanner.frame = CGRectMake(10, y, W - 20, 32);
 
     y = CGRectGetMaxY(_appSyncBanner.frame) + 6;
-    CGFloat filtW = 78.0;
-    _searchField.frame = CGRectMake(10, y, W - 26 - filtW, 32);
+    CGFloat filtW = 66.0;
+    CGFloat sortW = 48.0;
+    _searchField.frame = CGRectMake(10, y, W - 30 - filtW - sortW, 32);
+    _sortBtn.frame = CGRectMake(W - 15 - filtW - sortW, y, sortW, 32);
     _iosFilterBtn.frame = CGRectMake(W - 10 - filtW, y, filtW, 32);
 
     y = CGRectGetMaxY(_searchField.frame) + 6;
@@ -1053,11 +1065,19 @@ static UIFont *MBMono(CGFloat size) {
     [self presentViewController:ac animated:YES completion:nil];
 }
 
+- (void)cycleSortMode {
+    _sortMode = (_sortMode + 1) % 3;
+    NSArray<NSString *> *lbls = @[ @"★Топ", @"А-Я", @"МБ↑" ];
+    [_sortBtn setTitle:lbls[(NSUInteger)_sortMode] forState:UIControlStateNormal];
+    _sortBtn.primaryStyle = (_sortMode != 0);
+    [self applyFilter];
+}
+
 - (void)applyFilter {
     NSString *cat = _tabKeys[(NSUInteger)_selectedTab];
     NSString *q = [[_searchField.text ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
 
-    NSMutableArray<MintBoxEntry *> *compatList = [NSMutableArray array];
+    NSMutableArray<MintBoxEntry *> *compatList = [NSMutableArray arrayWithCapacity:_allEntries.count];
     NSMutableArray<MintBoxEntry *> *otherList = [NSMutableArray array];
 
     for (MintBoxEntry *e in _allEntries) {
@@ -1069,19 +1089,29 @@ static UIFont *MBMono(CGFloat size) {
             }
         }
         if (q.length > 0) {
-            NSString *hay = [[NSString stringWithFormat:@"%@ %@ %@ %@ %@", e.name, e.subtitle, e.summary, e.developer, e.categoryBadge] lowercaseString];
-            if ([hay rangeOfString:q].location == NSNotFound) continue;
+            if ([e.searchBlob rangeOfString:q].location == NSNotFound) continue;
         }
-        if ([e isCompatibleWithCurrentIOS]) {
+        if (e.compatibleCached) {
             [compatList addObject:e];
         } else if (!_onlyCompatibleIOS) {
             [otherList addObject:e];
         }
     }
     [compatList addObjectsFromArray:otherList];
+    if (_sortMode == 1) {
+        [compatList sortUsingComparator:^NSComparisonResult(MintBoxEntry *a, MintBoxEntry *b) {
+            return [a.name localizedCaseInsensitiveCompare:b.name];
+        }];
+    } else if (_sortMode == 2) {
+        [compatList sortUsingComparator:^NSComparisonResult(MintBoxEntry *a, MintBoxEntry *b) {
+            if (a.sizeMB < b.sizeMB) return NSOrderedAscending;
+            if (a.sizeMB > b.sizeMB) return NSOrderedDescending;
+            return NSOrderedSame;
+        }];
+    }
     _filteredEntries = [compatList copy];
     [_tableView reloadData];
-    _footerStatusLabel.text = [NSString stringWithFormat:@"Приложений: %lu из %lu  ·  iOS %@  ·  AppSync Unified",
+    _footerStatusLabel.text = [NSString stringWithFormat:@"Приложений: %lu из %lu  ·  iOS %@  ·  AppSync / Direct JB",
                                (unsigned long)_filteredEntries.count,
                                (unsigned long)_allEntries.count,
                                [[UIDevice currentDevice] systemVersion]];
@@ -1093,7 +1123,10 @@ static UIFont *MBMono(CGFloat size) {
     [self applyFilter];
 }
 
-- (void)searchChanged { [self applyFilter]; }
+- (void)searchChanged {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(applyFilter) object:nil];
+    [self performSelector:@selector(applyFilter) withObject:nil afterDelay:0.10];
+}
 - (BOOL)textFieldShouldReturn:(UITextField *)textField { [textField resignFirstResponder]; return YES; }
 - (void)refreshTapped { [self syncRemoteCatalogSilent:NO]; }
 

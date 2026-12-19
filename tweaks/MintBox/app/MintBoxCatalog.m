@@ -6,7 +6,7 @@
 #import <time.h>
 
 static NSString * const kMintBoxDefaultCatalogURL = @"https://abulhketus-collab.github.io/repo/store/catalog.json";
-static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v2.json";
+static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v4.json";
 
 static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
     id v = d[k];
@@ -51,11 +51,17 @@ static NSInteger MBVersionWeight(NSString *ver) {
     id portFlag = dict[@"isModernPort"];
     e.isModernPort = [portFlag respondsToSelector:@selector(boolValue)] ? [portFlag boolValue] : NO;
     e.portNote = MBStr(dict, @"portNote", @"");
+    e.searchBlob = [[NSString stringWithFormat:@"%@ %@ %@ %@ %@", e.name, e.subtitle, e.developer, e.categoryBadge, e.bundleId] lowercaseString];
+    double szVal = [e.sizeText doubleValue];
+    if ([e.sizeText rangeOfString:@"KB" options:NSCaseInsensitiveSearch].location != NSNotFound) szVal /= 1024.0;
+    else if ([e.sizeText rangeOfString:@"GB" options:NSCaseInsensitiveSearch].location != NSNotFound) szVal *= 1024.0;
+    e.sizeMB = szVal;
+    e.compatibleCached = [MintBoxCatalog isMinOSCompatibleWithDevice:e.minIOS];
     return e;
 }
 
 - (BOOL)isCompatibleWithCurrentIOS {
-    return [MintBoxCatalog isMinOSCompatibleWithDevice:self.minIOS];
+    return self.compatibleCached;
 }
 
 @end

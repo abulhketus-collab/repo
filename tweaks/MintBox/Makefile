@@ -43,6 +43,7 @@ MintBox_LIBRARIES = z
 MintBox_CFLAGS = -fobjc-arc -fobjc-exceptions -O2 -Wno-deprecated-declarations -Wno-arc-performSelector-leaks
 MintBox_CODESIGN_FLAGS = -S$(CURDIR)/app/entitlements.plist
 MintBox_RESOURCE_FILES = app/Info.plist app/Icon.png app/Icon@2x.png app/Icon@3x.png app/catalog.json \
+                         app/art_tiktokmod95.png \
                          app/art_tube95.png \
                          app/art_deepseek95.png \
                          app/art_gemini95.png \

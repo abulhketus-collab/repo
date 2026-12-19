@@ -21,6 +21,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *accentHex;
 @property (nonatomic, assign) BOOL isModernPort;
 @property (nonatomic, copy) NSString *portNote;
+@property (nonatomic, copy) NSString *searchBlob;
+@property (nonatomic, assign) double sizeMB;
+@property (nonatomic, assign) BOOL compatibleCached;
 
 + (nullable instancetype)entryFromDictionary:(NSDictionary *)dict;
 - (BOOL)isCompatibleWithCurrentIOS;
