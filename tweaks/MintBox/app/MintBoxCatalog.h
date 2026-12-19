@@ -18,6 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *ipaURL;
 @property (nonatomic, copy) NSString *iconName;
 @property (nonatomic, copy) NSString *iconURL;
+@property (nonatomic, copy) NSArray<NSString *> *screenshotURLs;
 @property (nonatomic, copy) NSString *accentHex;
 @property (nonatomic, assign) BOOL isModernPort;
 @property (nonatomic, copy) NSString *portNote;

@@ -6,7 +6,8 @@
 #import <time.h>
 
 static NSString * const kMintBoxDefaultCatalogURL = @"https://abulhketus-collab.github.io/repo/store/catalog.json";
-static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v6.json";
+static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v7.json";
+static NSString * const kMintBoxMZPrefix  = @"https://is1-ssl.mzstatic.com/image/thumb/";
 
 static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
     id v = d[k];
@@ -49,6 +50,23 @@ static NSInteger MBVersionWeight(NSString *ver) {
     e.iconURL = MBStr(dict, @"iconURL", @"");
     if (!e.iconURL.length && !e.iconName.length && [e.ipaURL rangeOfString:@"archive.org/download/"].location != NSNotFound) {
         e.iconURL = [e.ipaURL stringByAppendingString:@"/iTunesArtwork"];
+    }
+    id rawShots = dict[@"shots"];
+    if ([rawShots isKindOfClass:[NSArray class]] && [(NSArray *)rawShots count] > 0) {
+        NSMutableArray<NSString *> *expanded = [NSMutableArray arrayWithCapacity:[(NSArray *)rawShots count]];
+        for (id item in (NSArray *)rawShots) {
+            if (![item isKindOfClass:[NSString class]]) continue;
+            NSString *s = (NSString *)item;
+            if ([s hasPrefix:@"mz:"]) {
+                s = [kMintBoxMZPrefix stringByAppendingString:[s substringFromIndex:3]];
+            }
+            if ([s hasPrefix:@"http://"] || [s hasPrefix:@"https://"]) {
+                [expanded addObject:s];
+            }
+        }
+        e.screenshotURLs = [expanded copy];
+    } else {
+        e.screenshotURLs = @[];
     }
     e.accentHex = MBStr(dict, @"accentHex", @"#22B564");
     id portFlag = dict[@"isModernPort"];

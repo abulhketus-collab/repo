@@ -217,6 +217,134 @@ static UIFont *MBMono(CGFloat size) {
 
 @end
 
+#pragma mark - Fullscreen Screenshot Lightbox
+
+@interface MBScreenshotViewerController : UIViewController <UIScrollViewDelegate>
+@property (nonatomic, copy) NSArray<UIImage *> *images;
+@property (nonatomic, copy) NSString *appTitle;
+@property (nonatomic, assign) NSInteger startIndex;
+@end
+
+@implementation MBScreenshotViewerController {
+    UIScrollView *_pager;
+    UILabel *_titleLabel;
+    UIButton *_closeBtn;
+    NSArray<UIImageView *> *_zoomImageViews;
+    BOOL _didInitialScroll;
+}
+
+- (UIStatusBarStyle)preferredStatusBarStyle {
+    return UIStatusBarStyleLightContent;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor colorWithRed:0.03 green:0.08 blue:0.05 alpha:0.97];
+
+    _pager = [[UIScrollView alloc] init];
+    _pager.pagingEnabled = YES;
+    _pager.showsHorizontalScrollIndicator = NO;
+    _pager.delegate = self;
+    [self.view addSubview:_pager];
+
+    NSMutableArray<UIImageView *> *ivs = [NSMutableArray array];
+    for (NSUInteger i = 0; i < self.images.count; i++) {
+        UIScrollView *zoomer = [[UIScrollView alloc] init];
+        zoomer.tag = 500 + (NSInteger)i;
+        zoomer.minimumZoomScale = 1.0;
+        zoomer.maximumZoomScale = 3.0;
+        zoomer.showsHorizontalScrollIndicator = NO;
+        zoomer.showsVerticalScrollIndicator = NO;
+        zoomer.delegate = self;
+        [_pager addSubview:zoomer];
+
+        UIImageView *iv = [[UIImageView alloc] initWithImage:self.images[i]];
+        iv.contentMode = UIViewContentModeScaleAspectFit;
+        iv.clipsToBounds = YES;
+        [zoomer addSubview:iv];
+        [ivs addObject:iv];
+    }
+    _zoomImageViews = [ivs copy];
+
+    _titleLabel = [[UILabel alloc] init];
+    _titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
+    _titleLabel.textColor = [UIColor whiteColor];
+    _titleLabel.textAlignment = NSTextAlignmentCenter;
+    [self.view addSubview:_titleLabel];
+
+    _closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    _closeBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.18];
+    _closeBtn.layer.cornerRadius = 15.0;
+    [_closeBtn setTitle:@"✕" forState:UIControlStateNormal];
+    [_closeBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    _closeBtn.titleLabel.font = [UIFont boldSystemFontOfSize:15.0];
+    [_closeBtn addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_closeBtn];
+
+    [self updateCounterForIndex:self.startIndex];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat W = self.view.bounds.size.width;
+    CGFloat H = self.view.bounds.size.height;
+    CGFloat top = 24.0;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunguarded-availability"
+#pragma clang diagnostic ignored "-Wunguarded-availability-new"
+#pragma clang diagnostic ignored "-Wpartial-availability"
+    if ([self.view respondsToSelector:NSSelectorFromString(@"safeAreaInsets")]) {
+        top = MAX(24.0, self.view.safeAreaInsets.top + 4.0);
+    }
+#pragma clang diagnostic pop
+
+    _titleLabel.frame = CGRectMake(48, top, W - 96, 30);
+    _closeBtn.frame = CGRectMake(W - 42, top, 30, 30);
+
+    CGFloat py = top + 36.0;
+    CGFloat ph = H - py - 14.0;
+    _pager.frame = CGRectMake(0, py, W, ph);
+    _pager.contentSize = CGSizeMake(W * MAX((NSUInteger)1, self.images.count), ph);
+
+    for (NSUInteger i = 0; i < self.images.count; i++) {
+        UIScrollView *zoomer = (UIScrollView *)[_pager viewWithTag:500 + (NSInteger)i];
+        zoomer.frame = CGRectMake(i * W, 0, W, ph);
+        zoomer.contentSize = CGSizeMake(W, ph);
+        _zoomImageViews[i].frame = CGRectMake(8, 8, W - 16, ph - 16);
+    }
+
+    if (!_didInitialScroll && self.startIndex > 0 && self.startIndex < (NSInteger)self.images.count) {
+        _didInitialScroll = YES;
+        [_pager setContentOffset:CGPointMake(W * self.startIndex, 0) animated:NO];
+    }
+}
+
+- (UIView *)viewForZoomingInScrollView:(UIScrollView *)scrollView {
+    if (scrollView == _pager) return nil;
+    NSInteger idx = scrollView.tag - 500;
+    if (idx >= 0 && idx < (NSInteger)_zoomImageViews.count) return _zoomImageViews[(NSUInteger)idx];
+    return nil;
+}
+
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView {
+    if (scrollView == _pager && scrollView.bounds.size.width > 10) {
+        NSInteger idx = (NSInteger)lround(scrollView.contentOffset.x / scrollView.bounds.size.width);
+        [self updateCounterForIndex:idx];
+    }
+}
+
+- (void)updateCounterForIndex:(NSInteger)idx {
+    NSInteger total = (NSInteger)self.images.count;
+    NSInteger cur = MAX(0, MIN(idx, total - 1)) + 1;
+    _titleLabel.text = [NSString stringWithFormat:@"%ld / %ld  ·  %@", (long)cur, (long)total, self.appTitle ?: @"Скриншот"];
+}
+
+- (void)closeTapped {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+@end
+
 #pragma mark - App Detail Modal
 
 @interface MintBoxDetailController : UIViewController
@@ -238,6 +366,13 @@ static UIFont *MBMono(CGFloat size) {
     UILabel *_metaLabel;
     UILabel *_compatPill;
     UILabel *_portBanner;
+    MBGlossCard *_shotsCard;
+    UILabel *_shotsHeader;
+    UILabel *_shotsHint;
+    UIScrollView *_shotsScroll;
+    NSMutableArray<UIButton *> *_shotButtons;
+    NSMutableArray<id> *_shotImages; // UIImage or NSNull
+    BOOL _shotsHidden;
     UILabel *_appSyncNotice;
     UILabel *_descLabel;
     MBGlossCard *_progressBox;
@@ -410,11 +545,37 @@ static UIFont *MBMono(CGFloat size) {
     [_scroll addSubview:_appSyncNotice];
 
     _descLabel = [[UILabel alloc] init];
-    _descLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightRegular];
+    _descLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular];
     _descLabel.textColor = MBTextDark();
     _descLabel.numberOfLines = 0;
     _descLabel.text = self.entry.summary;
     [_scroll addSubview:_descLabel];
+
+    // Real gameplay & app screenshots gallery card ("пониже")
+    _shotButtons = [NSMutableArray array];
+    _shotImages = [NSMutableArray array];
+    _shotsHidden = NO;
+
+    _shotsCard = [[MBGlossCard alloc] initWithFrame:CGRectZero];
+    [_scroll addSubview:_shotsCard];
+
+    _shotsHeader = [[UILabel alloc] init];
+    _shotsHeader.font = [UIFont boldSystemFontOfSize:12.0];
+    _shotsHeader.textColor = MBGreenDeep();
+    _shotsHeader.text = @"📸 СКРИНШОТЫ И ГЕЙМПЛЕЙ";
+    [_shotsCard addSubview:_shotsHeader];
+
+    _shotsHint = [[UILabel alloc] init];
+    _shotsHint.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightMedium];
+    _shotsHint.textColor = MBTextSoft();
+    _shotsHint.textAlignment = NSTextAlignmentRight;
+    _shotsHint.text = @"Загрузка фото...";
+    [_shotsCard addSubview:_shotsHint];
+
+    _shotsScroll = [[UIScrollView alloc] init];
+    _shotsScroll.showsHorizontalScrollIndicator = NO;
+    _shotsScroll.alwaysBounceHorizontal = YES;
+    [_shotsCard addSubview:_shotsScroll];
 
     // Glossy progress card
     _progressBox = [[MBGlossCard alloc] initWithFrame:CGRectZero];
@@ -446,7 +607,7 @@ static UIFont *MBMono(CGFloat size) {
     _terminalLabel.numberOfLines = 0;
     _terminalLabel.text = _installed
         ? @"Приложение уже установлено. Можно открыть или переустановить."
-        : @"Нажмите кнопку ниже — скачивание и установка пройдут в 1 клик (AppSync Unified).";
+        : @"Нажмите кнопку выше — скачивание и установка пройдут в 1 клик (AppSync Unified).";
     [_progressBox addSubview:_terminalLabel];
 
     _actionButton = [[MBGlossButton alloc] initWithTitle:@"▼ СКАЧАТЬ И УСТАНОВИТЬ (1 КЛИК)"];
@@ -470,6 +631,117 @@ static UIFont *MBMono(CGFloat size) {
     [_scroll addSubview:_uninstallButton];
 
     [self refreshButtons];
+    [self loadScreenshots];
+}
+
+- (void)loadScreenshots {
+    __weak typeof(self) weakSelf = self;
+    [MintBoxArt screenshotURLsForEntry:self.entry completion:^(NSArray<NSString *> *urls) {
+        MintBoxDetailController *s = weakSelf;
+        if (!s) return;
+        if (urls.count == 0) {
+            s->_shotsHidden = YES;
+            s->_shotsCard.hidden = YES;
+            [s.view setNeedsLayout];
+            return;
+        }
+        s->_shotsHidden = NO;
+        s->_shotsCard.hidden = NO;
+        s->_shotsHint.text = [NSString stringWithFormat:@"%lu фото · тап = зум", (unsigned long)urls.count];
+
+        for (UIButton *oldBtn in s->_shotButtons) [oldBtn removeFromSuperview];
+        [s->_shotButtons removeAllObjects];
+        [s->_shotImages removeAllObjects];
+
+        for (NSUInteger i = 0; i < urls.count; i++) {
+            [s->_shotImages addObject:[NSNull null]];
+            UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+            b.tag = (NSInteger)i;
+            b.backgroundColor = MBMintSoftBg();
+            b.layer.cornerRadius = 10.0;
+            b.layer.borderWidth = 1.0;
+            b.layer.borderColor = MBMintBorder().CGColor;
+            b.clipsToBounds = YES;
+            b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentFill;
+            b.contentVerticalAlignment = UIControlContentVerticalAlignmentFill;
+            b.imageView.contentMode = UIViewContentModeScaleAspectFill;
+            [b setTitle:@"⏳" forState:UIControlStateNormal];
+            [b setTitleColor:MBTextSoft() forState:UIControlStateNormal];
+            b.titleLabel.font = [UIFont systemFontOfSize:18.0];
+            [b addTarget:s action:@selector(screenshotTapped:) forControlEvents:UIControlEventTouchUpInside];
+            [s->_shotsScroll addSubview:b];
+            [s->_shotButtons addObject:b];
+
+            NSString *ckey = [NSString stringWithFormat:@"%@_%lu", s.entry.entryId ?: @"app", (unsigned long)i];
+            [MintBoxArt loadScreenshotFromURL:urls[i] cacheKey:ckey completion:^(UIImage *img) {
+                MintBoxDetailController *ss = weakSelf;
+                if (!ss || i >= ss->_shotButtons.count) return;
+                if (img) {
+                    ss->_shotImages[i] = img;
+                    UIButton *btn = ss->_shotButtons[i];
+                    [btn setTitle:nil forState:UIControlStateNormal];
+                    [btn setImage:img forState:UIControlStateNormal];
+                    [ss layoutScreenshotStrip];
+                } else {
+                    UIButton *btn = ss->_shotButtons[i];
+                    btn.hidden = YES;
+                    [ss layoutScreenshotStrip];
+                }
+            }];
+        }
+        [s layoutScreenshotStrip];
+        [s.view setNeedsLayout];
+    }];
+}
+
+- (void)layoutScreenshotStrip {
+    if (_shotsHidden || _shotButtons.count == 0) return;
+    CGFloat stripH = 172.0;
+    CGFloat x = 10.0;
+    NSUInteger visibleCount = 0;
+    for (NSUInteger i = 0; i < _shotButtons.count; i++) {
+        UIButton *b = _shotButtons[i];
+        if (b.hidden) continue;
+        visibleCount++;
+        CGFloat itemW = 112.0;
+        id raw = (i < _shotImages.count) ? _shotImages[i] : nil;
+        if ([raw isKindOfClass:[UIImage class]]) {
+            UIImage *im = (UIImage *)raw;
+            if (im.size.height > 1.0) {
+                CGFloat aspect = im.size.width / im.size.height;
+                itemW = floor(stripH * aspect);
+                itemW = MAX(92.0, MIN(252.0, itemW));
+            }
+        }
+        b.frame = CGRectMake(x, 0, itemW, stripH);
+        x += itemW + 8.0;
+    }
+    if (visibleCount == 0) {
+        _shotsHidden = YES;
+        _shotsCard.hidden = YES;
+        [self.view setNeedsLayout];
+        return;
+    }
+    _shotsScroll.contentSize = CGSizeMake(x + 2.0, stripH);
+}
+
+- (void)screenshotTapped:(UIButton *)sender {
+    NSMutableArray<UIImage *> *loaded = [NSMutableArray array];
+    NSInteger mappedIdx = 0;
+    for (NSUInteger i = 0; i < _shotImages.count; i++) {
+        id item = _shotImages[i];
+        if ([item isKindOfClass:[UIImage class]]) {
+            if ((NSInteger)i == sender.tag) mappedIdx = (NSInteger)loaded.count;
+            [loaded addObject:(UIImage *)item];
+        }
+    }
+    if (loaded.count == 0) return;
+    MBScreenshotViewerController *viewer = [[MBScreenshotViewerController alloc] init];
+    viewer.images = [loaded copy];
+    viewer.appTitle = self.entry.name;
+    viewer.startIndex = mappedIdx;
+    viewer.modalPresentationStyle = UIModalPresentationFullScreen;
+    [self presentViewController:viewer animated:YES completion:nil];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -498,62 +770,74 @@ static UIFont *MBMono(CGFloat size) {
     CGFloat cw = W - pad * 2.0;
     CGFloat y = 4.0;
 
-    _bannerView.frame = CGRectMake(pad, y, cw, 134.0);
-    _iconView.frame = CGRectMake((cw - 86.0) / 2.0, 24.0, 86.0, 86.0);
+    _bannerView.frame = CGRectMake(pad, y, cw, 112.0);
+    _iconView.frame = CGRectMake((cw - 80.0) / 2.0, 16.0, 80.0, 80.0);
     _bannerView.image = [MintBoxArt bannerForEntry:self.entry icon:_iconView.image size:_bannerView.bounds.size];
-    y = CGRectGetMaxY(_bannerView.frame) + 10.0;
+    y = CGRectGetMaxY(_bannerView.frame) + 8.0;
 
     CGSize tSz = [_titleLabel sizeThatFits:CGSizeMake(cw, 70)];
     _titleLabel.frame = CGRectMake(pad, y, cw, MAX(24, tSz.height));
     y = CGRectGetMaxY(_titleLabel.frame) + 2.0;
 
-    _devLabel.frame = CGRectMake(pad, y, cw, 18.0);
-    y = CGRectGetMaxY(_devLabel.frame) + 5.0;
+    _devLabel.frame = CGRectMake(pad, y, cw, 17.0);
+    y = CGRectGetMaxY(_devLabel.frame) + 4.0;
 
-    _metaLabel.frame = CGRectMake(pad, y, cw, 17.0);
-    y = CGRectGetMaxY(_metaLabel.frame) + 8.0;
+    _metaLabel.frame = CGRectMake(pad, y, cw, 16.0);
+    y = CGRectGetMaxY(_metaLabel.frame) + 7.0;
 
-    _compatPill.frame = CGRectMake(pad, y, cw, 26.0);
-    y = CGRectGetMaxY(_compatPill.frame) + 7.0;
+    _compatPill.frame = CGRectMake(pad, y, cw, 25.0);
+    y = CGRectGetMaxY(_compatPill.frame) + 6.0;
 
     if (!_portBanner.hidden) {
         CGSize pSz = [_portBanner sizeThatFits:CGSizeMake(cw - 14, 70)];
-        _portBanner.frame = CGRectMake(pad, y, cw, MAX(26.0, pSz.height + 10.0));
+        _portBanner.frame = CGRectMake(pad, y, cw, MAX(24.0, pSz.height + 8.0));
         y = CGRectGetMaxY(_portBanner.frame) + 7.0;
     }
 
-    CGSize aSz = [_appSyncNotice sizeThatFits:CGSizeMake(cw - 14, 80)];
-    _appSyncNotice.frame = CGRectMake(pad, y, cw, MAX(32.0, aSz.height + 12.0));
-    y = CGRectGetMaxY(_appSyncNotice.frame) + 12.0;
-
-    CGSize dSz = [_descLabel sizeThatFits:CGSizeMake(cw, 400)];
-    _descLabel.frame = CGRectMake(pad, y, cw, MAX(34.0, dSz.height + 4.0));
-    y = CGRectGetMaxY(_descLabel.frame) + 12.0;
-
-    CGSize logSz = [_terminalLabel sizeThatFits:CGSizeMake(cw - 24, 140)];
-    CGFloat boxH = 38.0 + MAX(28.0, logSz.height + 10.0);
-    _progressBox.frame = CGRectMake(pad, y, cw, boxH);
-    CGFloat trackW = cw - 68.0;
-    _progTrack.frame = CGRectMake(12, 12, trackW, 14);
-    _progFill.frame = CGRectMake(0, 0, trackW * _progress, 14);
-    _progPctLabel.frame = CGRectMake(cw - 52, 10, 40, 18);
-    _terminalLabel.frame = CGRectMake(12, 32, cw - 24, MAX(24.0, logSz.height + 4.0));
-    y = CGRectGetMaxY(_progressBox.frame) + 12.0;
-
-    _actionButton.frame = CGRectMake(pad, y, cw, 48.0);
-    y = CGRectGetMaxY(_actionButton.frame) + 9.0;
+    // Primary Download / Open action right below header
+    _actionButton.frame = CGRectMake(pad, y, cw, 46.0);
+    y = CGRectGetMaxY(_actionButton.frame) + 8.0;
 
     if (!_shareButton.hidden && !_uninstallButton.hidden) {
         CGFloat halfW = (cw - 8.0) / 2.0;
-        _shareButton.frame = CGRectMake(pad, y, halfW, 38.0);
-        _uninstallButton.frame = CGRectMake(pad + halfW + 8.0, y, halfW, 38.0);
-        y = CGRectGetMaxY(_shareButton.frame) + 16.0;
+        _shareButton.frame = CGRectMake(pad, y, halfW, 36.0);
+        _uninstallButton.frame = CGRectMake(pad + halfW + 8.0, y, halfW, 36.0);
+        y = CGRectGetMaxY(_shareButton.frame) + 8.0;
     } else if (!_shareButton.hidden) {
-        _shareButton.frame = CGRectMake(pad, y, cw, 38.0);
-        y = CGRectGetMaxY(_shareButton.frame) + 16.0;
-    } else {
-        y += 14.0;
+        _shareButton.frame = CGRectMake(pad, y, cw, 36.0);
+        y = CGRectGetMaxY(_shareButton.frame) + 8.0;
     }
+
+    // Compact download progress & status card
+    CGSize logSz = [_terminalLabel sizeThatFits:CGSizeMake(cw - 24, 140)];
+    CGFloat boxH = 34.0 + MAX(24.0, logSz.height + 8.0);
+    _progressBox.frame = CGRectMake(pad, y, cw, boxH);
+    CGFloat trackW = cw - 68.0;
+    _progTrack.frame = CGRectMake(12, 10, trackW, 13);
+    _progFill.frame = CGRectMake(0, 0, trackW * _progress, 13);
+    _progPctLabel.frame = CGRectMake(cw - 52, 8, 40, 17);
+    _terminalLabel.frame = CGRectMake(12, 28, cw - 24, MAX(22.0, logSz.height + 4.0));
+    y = CGRectGetMaxY(_progressBox.frame) + 10.0;
+
+    // Real gameplay & app screenshots carousel directly below ("пониже")
+    if (!_shotsHidden) {
+        CGFloat shotsCardH = 212.0;
+        _shotsCard.frame = CGRectMake(pad, y, cw, shotsCardH);
+        _shotsHeader.frame = CGRectMake(10, 8, cw - 122, 18);
+        _shotsHint.frame = CGRectMake(cw - 116, 8, 106, 18);
+        _shotsScroll.frame = CGRectMake(0, 30, cw, 174);
+        [self layoutScreenshotStrip];
+        y = CGRectGetMaxY(_shotsCard.frame) + 10.0;
+    }
+
+    CGSize dSz = [_descLabel sizeThatFits:CGSizeMake(cw, 400)];
+    _descLabel.frame = CGRectMake(pad, y, cw, MAX(32.0, dSz.height + 4.0));
+    y = CGRectGetMaxY(_descLabel.frame) + 10.0;
+
+    CGSize aSz = [_appSyncNotice sizeThatFits:CGSizeMake(cw - 14, 80)];
+    _appSyncNotice.frame = CGRectMake(pad, y, cw, MAX(30.0, aSz.height + 10.0));
+    y = CGRectGetMaxY(_appSyncNotice.frame) + 18.0;
+
     _scroll.contentSize = CGSizeMake(W, y);
 }
 
@@ -868,7 +1152,7 @@ static UIFont *MBMono(CGFloat size) {
         s->_allEntries = entries ?: @[];
         [s applyFilter];
         [s syncRemoteCatalogSilent:YES];
-        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.6.0 opened (localApps=%lu appSync=%d ios=%@)",
+        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.7.0 opened (localApps=%lu appSync=%d ios=%@)",
                    (unsigned long)s->_allEntries.count,
                    (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
                    [[UIDevice currentDevice] systemVersion]);
@@ -902,13 +1186,13 @@ static UIFont *MBMono(CGFloat size) {
     _logoLabel = [[UILabel alloc] init];
     _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
     _logoLabel.textColor = [UIColor whiteColor];
-    _logoLabel.text = @"✦ MINTBOX '95 v1.6";
+    _logoLabel.text = @"✦ MINTBOX '95 v1.7";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
     _subHeaderLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold];
     _subHeaderLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.90];
-    _subHeaderLabel.text = @"LEGACY APP STORE · 4600+ APPS · iOS 10-12";
+    _subHeaderLabel.text = @"LEGACY APP STORE · 4685 APPS · iOS 10-12";
     [_headerView addSubview:_subHeaderLabel];
 
     _addURLBtn = [[MBGlossButton alloc] initWithTitle:@"+IPA"];

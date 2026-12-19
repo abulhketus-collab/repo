@@ -321,4 +321,229 @@
     return out;
 }
 
+#pragma mark - Real Gameplay & App Screenshots (Catalog + Live iTunes Discovery + Bounded Cache)
+
++ (NSCache<NSString *, UIImage *> *)shotMemCache {
+    static NSCache *c = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        c = [[NSCache alloc] init];
+        c.countLimit = 24;
+    });
+    return c;
+}
+
++ (NSString *)safeFileToken:(NSString *)raw {
+    NSString *safe = [[raw componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@"_"];
+    if (safe.length > 60) safe = [safe substringToIndex:60];
+    return safe.length ? safe : @"shot";
+}
+
++ (NSString *)shotDiskPathForKey:(NSString *)key {
+    NSArray<NSString *> *dirs = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
+    NSString *base = dirs.firstObject ?: NSTemporaryDirectory();
+    return [base stringByAppendingPathComponent:[NSString stringWithFormat:@"mb_shot_%@.jpg", [self safeFileToken:key]]];
+}
+
++ (NSString *)shotURLsDiskPathForEntryId:(NSString *)entryId {
+    NSArray<NSString *> *dirs = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
+    NSString *base = dirs.firstObject ?: NSTemporaryDirectory();
+    return [base stringByAppendingPathComponent:[NSString stringWithFormat:@"mb_shoturls_%@.json", [self safeFileToken:entryId]]];
+}
+
++ (UIImage *)downscaleScreenshot:(UIImage *)img {
+    if (!img) return nil;
+    CGFloat w = img.size.width * img.scale;
+    CGFloat h = img.size.height * img.scale;
+    CGFloat maxSide = 540.0;
+    if (w <= maxSide && h <= maxSide) return img;
+    CGFloat ratio = maxSide / MAX(w, h);
+    CGSize target = CGSizeMake(floor(w * ratio), floor(h * ratio));
+    if (target.width < 20 || target.height < 20) return img;
+    UIGraphicsBeginImageContextWithOptions(target, YES, 1.0);
+    [[UIColor whiteColor] setFill];
+    UIRectFill(CGRectMake(0, 0, target.width, target.height));
+    [img drawInRect:CGRectMake(0, 0, target.width, target.height)];
+    UIImage *scaled = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return scaled ?: img;
+}
+
++ (NSArray<NSString *> *)extractShotsFromITunesResult:(NSDictionary *)item {
+    if (![item isKindOfClass:[NSDictionary class]]) return @[];
+    NSArray *raw = item[@"screenshotUrls"];
+    if (![raw isKindOfClass:[NSArray class]] || raw.count == 0) {
+        raw = item[@"ipadScreenshotUrls"];
+    }
+    if (![raw isKindOfClass:[NSArray class]]) return @[];
+    NSMutableArray<NSString *> *out = [NSMutableArray array];
+    for (id u in raw) {
+        if ([u isKindOfClass:[NSString class]] && ([(NSString *)u hasPrefix:@"http://"] || [(NSString *)u hasPrefix:@"https://"])) {
+            [out addObject:u];
+            if (out.count >= 5) break;
+        }
+    }
+    return [out copy];
+}
+
++ (NSArray<NSString *> *)pickBestMatchingShotsFromResults:(NSArray *)results targetName:(NSString *)targetName {
+    if (![results isKindOfClass:[NSArray class]] || results.count == 0) return @[];
+    NSString *cleanTarget = [[self cleanSearchTermForName:targetName] lowercaseString];
+    NSArray<NSString *> *tokens = [cleanTarget componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]];
+    NSMutableArray<NSString *> *goodTokens = [NSMutableArray array];
+    for (NSString *t in tokens) { if (t.length >= 3) [goodTokens addObject:t]; }
+
+    NSDictionary *bestItem = nil;
+    NSInteger bestScore = -1;
+    for (id raw in results) {
+        if (![raw isKindOfClass:[NSDictionary class]]) continue;
+        NSArray *shots = [self extractShotsFromITunesResult:raw];
+        if (shots.count == 0) continue;
+        NSString *track = [([raw[@"trackName"] isKindOfClass:[NSString class]] ? raw[@"trackName"] : @"") lowercaseString];
+        NSInteger score = 0;
+        if ([track isEqualToString:cleanTarget]) score += 100;
+        else if (cleanTarget.length >= 4 && [track hasPrefix:cleanTarget]) score += 50;
+        else if (cleanTarget.length >= 4 && [track rangeOfString:cleanTarget].location != NSNotFound) score += 30;
+        for (NSString *tok in goodTokens) {
+            if ([track rangeOfString:tok].location != NSNotFound) score += 10;
+        }
+        if (score > bestScore) {
+            bestScore = score;
+            bestItem = raw;
+        }
+    }
+    // Require at least one real token/name match so we never show unrelated clone screenshots
+    if (bestItem && bestScore >= 10) {
+        return [self extractShotsFromITunesResult:bestItem];
+    }
+    return @[];
+}
+
++ (void)screenshotURLsForEntry:(MintBoxEntry *)entry completion:(void (^)(NSArray<NSString *> *urls))completion {
+    if (!completion) return;
+    if (!entry) { completion(@[]); return; }
+
+    // 1. Pre-enriched screenshots already in catalog.json (instant 0ms!)
+    if (entry.screenshotURLs.count > 0) {
+        completion(entry.screenshotURLs);
+        return;
+    }
+
+    // 2. Check cached discovered screenshot URLs on disk
+    NSString *key = entry.entryId ?: entry.name;
+    NSString *urlCachePath = [self shotURLsDiskPathForEntryId:key];
+    NSData *cachedData = [NSData dataWithContentsOfFile:urlCachePath];
+    if (cachedData.length > 0) {
+        id parsed = [NSJSONSerialization JSONObjectWithData:cachedData options:0 error:nil];
+        if ([parsed isKindOfClass:[NSArray class]]) {
+            completion((NSArray<NSString *> *)parsed);
+            return;
+        }
+    }
+
+    // 3. Live on-device discovery via Apple iTunes API (bundleId lookup -> smart name search)
+    void (^finishURLs)(NSArray<NSString *> *) = ^(NSArray<NSString *> *found) {
+        NSArray<NSString *> *safe = found ?: @[];
+        NSData *j = [NSJSONSerialization dataWithJSONObject:safe options:0 error:nil];
+        if (j) [j writeToFile:urlCachePath atomically:YES];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(safe);
+        });
+    };
+
+    void (^searchByName)(void) = ^{
+        NSString *term = [self cleanSearchTermForName:entry.name];
+        if (term.length < 2) { finishURLs(@[]); return; }
+        NSString *enc = [term stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
+        NSURL *u = [NSURL URLWithString:[NSString stringWithFormat:@"https://itunes.apple.com/search?term=%@&entity=software&country=us&limit=5", enc]];
+        if (!u) { finishURLs(@[]); return; }
+        NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:u];
+        [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X)" forHTTPHeaderField:@"User-Agent"];
+        [[[self iconSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+            if (!err && data.length > 40) {
+                NSDictionary *j = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                NSArray *res = [j isKindOfClass:[NSDictionary class]] ? j[@"results"] : nil;
+                NSArray<NSString *> *matched = [self pickBestMatchingShotsFromResults:res targetName:entry.name];
+                finishURLs(matched);
+            } else {
+                finishURLs(@[]);
+            }
+        }] resume];
+    };
+
+    NSString *bid = entry.bundleId ?: @"";
+    BOOL realBid = bid.length > 3 &&
+                   ![bid hasPrefix:@"com.cocxace."] &&
+                   ![bid hasPrefix:@"com.arc."] &&
+                   ![bid hasPrefix:@"com.legacy."] &&
+                   ![bid hasPrefix:@"com.archive."];
+    if (realBid) {
+        NSString *encBid = [bid stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
+        NSURL *lu = [NSURL URLWithString:[NSString stringWithFormat:@"https://itunes.apple.com/lookup?bundleId=%@&country=us", encBid]];
+        if (lu) {
+            NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:lu];
+            [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X)" forHTTPHeaderField:@"User-Agent"];
+            [[[self iconSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+                if (!err && data.length > 40) {
+                    NSDictionary *j = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+                    NSArray *res = [j isKindOfClass:[NSDictionary class]] ? j[@"results"] : nil;
+                    if ([res isKindOfClass:[NSArray class]] && res.count > 0) {
+                        NSArray<NSString *> *shots = [self extractShotsFromITunesResult:res[0]];
+                        if (shots.count > 0) {
+                            finishURLs(shots);
+                            return;
+                        }
+                    }
+                }
+                searchByName();
+            }] resume];
+            return;
+        }
+    }
+    searchByName();
+}
+
++ (void)loadScreenshotFromURL:(NSString *)urlStr cacheKey:(NSString *)cacheKey completion:(void (^)(UIImage * _Nullable image))completion {
+    if (!completion) return;
+    if (!urlStr.length) { completion(nil); return; }
+
+    NSString *key = cacheKey.length ? cacheKey : urlStr;
+    UIImage *mem = [[self shotMemCache] objectForKey:key];
+    if (mem) {
+        completion(mem);
+        return;
+    }
+
+    NSString *diskPath = [self shotDiskPathForKey:key];
+    UIImage *diskImg = [UIImage imageWithContentsOfFile:diskPath];
+    if (diskImg) {
+        [[self shotMemCache] setObject:diskImg forKey:key];
+        completion(diskImg);
+        return;
+    }
+
+    NSURL *u = [NSURL URLWithString:urlStr];
+    if (!u) { completion(nil); return; }
+
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:u];
+    [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 15_6 like Mac OS X)" forHTTPHeaderField:@"User-Agent"];
+    [[[self iconSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        NSHTTPURLResponse *hr = [resp isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)resp : nil;
+        UIImage *img = (!err && data.length > 200 && (!hr || (hr.statusCode >= 200 && hr.statusCode < 300)))
+            ? [UIImage imageWithData:data] : nil;
+        if (img) {
+            UIImage *scaled = [self downscaleScreenshot:img];
+            if (scaled) {
+                [[self shotMemCache] setObject:scaled forKey:key];
+                NSData *jpg = UIImageJPEGRepresentation(scaled, 0.82);
+                if (jpg.length > 200) [jpg writeToFile:diskPath atomically:YES];
+                img = scaled;
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(img);
+        });
+    }] resume];
+}
+
 @end
