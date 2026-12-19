@@ -391,6 +391,7 @@ static UIFont *MBMono(CGFloat size) {
     MBGlossButton *_uninstallButton;
     MintBoxInstaller *_installer;
     NSString *_lastSavedPath;
+    NSString *_installedVersion;
     BOOL _installed;
     float _progress;
 }
@@ -403,7 +404,9 @@ static UIFont *MBMono(CGFloat size) {
     [super viewDidLoad];
     self.view.backgroundColor = MBMilkBg();
     _installer = [[MintBoxInstaller alloc] init];
-    _installed = [MintBoxCatalog isAppInstalledWithBundleId:self.entry.bundleId];
+    NSDictionary<NSString *, NSString *> *instMap = [MintBoxCatalog installedAppsVersionMap];
+    _installedVersion = self.entry.bundleId.length ? instMap[self.entry.bundleId] : nil;
+    _installed = (_installedVersion != nil) || [MintBoxCatalog isAppInstalledWithBundleId:self.entry.bundleId];
     _progress = 0.0f;
 
     _backdrop = [[MBSoapyBackdropView alloc] initWithFrame:self.view.bounds];
@@ -971,11 +974,22 @@ static UIFont *MBMono(CGFloat size) {
         _shareButton.hidden = YES;
         _uninstallButton.hidden = YES;
     } else if (_installed && self.entry.bundleId.length) {
-        _actionButton.primaryStyle = YES;
-        [_actionButton setTitle:@"▶ ОТКРЫТЬ ПРИЛОЖЕНИЕ" forState:UIControlStateNormal];
-        _shareButton.hidden = NO;
-        _uninstallButton.hidden = NO;
-        [_shareButton setTitle:@"↻ ПЕРЕУСТАНОВИТЬ" forState:UIControlStateNormal];
+        BOOL hasUpd = self.entry.isModernPort && [MintBoxCatalog isVersion:self.entry.version newerThan:_installedVersion];
+        if (hasUpd) {
+            _actionButton.customTopColor = [UIColor colorWithRed:0.12 green:0.64 blue:0.90 alpha:1.0];
+            _actionButton.customBottomColor = [UIColor colorWithRed:0.07 green:0.44 blue:0.74 alpha:1.0];
+            _actionButton.primaryStyle = YES;
+            [_actionButton setTitle:[NSString stringWithFormat:@"↑ ОБНОВИТЬ (v%@ → v%@)", _installedVersion, self.entry.version] forState:UIControlStateNormal];
+            _shareButton.hidden = NO;
+            _uninstallButton.hidden = NO;
+            [_shareButton setTitle:@"▶ ОТКРЫТЬ" forState:UIControlStateNormal];
+        } else {
+            _actionButton.primaryStyle = YES;
+            [_actionButton setTitle:@"▶ ОТКРЫТЬ ПРИЛОЖЕНИЕ" forState:UIControlStateNormal];
+            _shareButton.hidden = NO;
+            _uninstallButton.hidden = NO;
+            [_shareButton setTitle:@"↻ ПЕРЕУСТАНОВИТЬ" forState:UIControlStateNormal];
+        }
     } else {
         _actionButton.primaryStyle = YES;
         [_actionButton setTitle:@"▼ СКАЧАТЬ И УСТАНОВИТЬ (1 КЛИК)" forState:UIControlStateNormal];
@@ -1012,6 +1026,7 @@ static UIFont *MBMono(CGFloat size) {
         s->_lastSavedPath = savedPath;
         if (success) {
             s->_installed = YES;
+            s->_installedVersion = s.entry.version ?: @"";
             s->_progress = 1.0f;
             s->_progPctLabel.text = @"100%";
             s->_terminalLabel.textColor = MBGreenDeep();
@@ -1063,6 +1078,11 @@ static UIFont *MBMono(CGFloat size) {
         return;
     }
     if (_installed && self.entry.bundleId.length) {
+        BOOL hasUpd = self.entry.isModernPort && [MintBoxCatalog isVersion:self.entry.version newerThan:_installedVersion];
+        if (hasUpd) {
+            [self checkSpaceAndStartDownload];
+            return;
+        }
         if (![MintBoxInstaller launchBundleId:self.entry.bundleId]) {
             _terminalLabel.textColor = MBAmberText();
             _terminalLabel.text = @"Откройте приложение с рабочего стола.";
@@ -1086,7 +1106,15 @@ static UIFont *MBMono(CGFloat size) {
 
 - (void)secondaryTapped {
     if (_installed) {
-        [self startDownloadFlow];
+        BOOL hasUpd = self.entry.isModernPort && [MintBoxCatalog isVersion:self.entry.version newerThan:_installedVersion];
+        if (hasUpd) {
+            if (![MintBoxInstaller launchBundleId:self.entry.bundleId]) {
+                _terminalLabel.textColor = MBAmberText();
+                _terminalLabel.text = @"Откройте приложение с рабочего стола.";
+            }
+            return;
+        }
+        [self checkSpaceAndStartDownload];
         return;
     }
     if (_lastSavedPath.length && [[NSFileManager defaultManager] fileExistsAtPath:_lastSavedPath]) {
@@ -1113,6 +1141,7 @@ static UIFont *MBMono(CGFloat size) {
             s->_uninstallButton.enabled = YES;
             if (ok) {
                 s->_installed = NO;
+                s->_installedVersion = nil;
                 s->_progress = 0.0f;
                 s->_progPctLabel.text = @"0%";
                 s->_terminalLabel.textColor = MBGreenDeep();
@@ -1265,12 +1294,14 @@ static UIFont *MBMono(CGFloat size) {
     BOOL _onlyCompatibleIOS;
 
     UITableView *_tableView;
+    UILabel *_emptyLabel;
     UIButton *_footerStatusBtn;
     double _cachedFreeMB;
     MBGlossButton *_topBtn;
     dispatch_queue_t _filterQueue;
     NSInteger _filterGen;
 
+    NSDictionary<NSString *, NSString *> *_installedVersions;
     NSArray<MintBoxEntry *> *_allEntries;
     NSArray<MintBoxEntry *> *_filteredEntries;
 }
@@ -1283,10 +1314,11 @@ static UIFont *MBMono(CGFloat size) {
     [super viewDidLoad];
     self.view.backgroundColor = MBMilkBg();
 
-    _tabKeys = @[ @"all", @"ports", @"games", @"social", @"tools" ];
+    _tabKeys = @[ @"all", @"installed", @"ports", @"games", @"social", @"tools" ];
     _selectedTab = 0;
     _onlyCompatibleIOS = YES;
     _filterQueue = dispatch_queue_create("com.cocxace.mintbox.filter", DISPATCH_QUEUE_SERIAL);
+    _installedVersions = @{};
     _allEntries = @[];
     _filteredEntries = @[];
 
@@ -1299,9 +1331,9 @@ static UIFont *MBMono(CGFloat size) {
         MintBoxStoreViewController *s = weakSelf;
         if (!s) return;
         s->_allEntries = entries ?: @[];
-        [s applyFilter];
+        [s refreshInstalledMapAndFilter:YES];
         [s syncRemoteCatalogSilent:YES];
-        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.8.0 opened (localApps=%lu appSync=%d ios=%@)",
+        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.9.0 opened (localApps=%lu appSync=%d ios=%@)",
                    (unsigned long)s->_allEntries.count,
                    (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
                    [[UIDevice currentDevice] systemVersion]);
@@ -1312,7 +1344,38 @@ static UIFont *MBMono(CGFloat size) {
     [super viewWillAppear:animated];
     [self refreshAppSyncBanner];
     [self refreshStorageFooterWithNote:nil];
-    [_tableView reloadData];
+    [self refreshInstalledMapAndFilter:(_selectedTab == 1)];
+}
+
+- (void)refreshInstalledMapAndFilter:(BOOL)refilter {
+    NSArray<MintBoxEntry *> *entriesSnap = _allEntries;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(_filterQueue, ^{
+        NSDictionary<NSString *, NSString *> *map = [MintBoxCatalog installedAppsVersionMap];
+        NSMutableSet<NSString *> *matchedBids = [NSMutableSet set];
+        for (MintBoxEntry *e in entriesSnap) {
+            if (e.bundleId.length && map[e.bundleId] != nil) {
+                [matchedBids addObject:e.bundleId];
+            }
+        }
+        NSUInteger count = matchedBids.count;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MintBoxStoreViewController *s = weakSelf;
+            if (!s) return;
+            s->_installedVersions = map ?: @{};
+            if (s->_tabButtons.count > 1) {
+                NSString *lbl = (count > 0)
+                    ? [NSString stringWithFormat:@"✓МОИ(%lu)", (unsigned long)count]
+                    : @"✓ МОИ";
+                [s->_tabButtons[1] setTitle:lbl forState:UIControlStateNormal];
+            }
+            if (refilter) {
+                [s applyFilter];
+            } else {
+                [s->_tableView reloadData];
+            }
+        });
+    });
 }
 
 - (void)buildUI {
@@ -1336,13 +1399,13 @@ static UIFont *MBMono(CGFloat size) {
     _logoLabel = [[UILabel alloc] init];
     _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
     _logoLabel.textColor = [UIColor whiteColor];
-    _logoLabel.text = @"✦ MINTBOX '95 v1.8";
+    _logoLabel.text = @"✦ MINTBOX '95 v1.9";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
     _subHeaderLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold];
     _subHeaderLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.90];
-    _subHeaderLabel.text = @"LEGACY APP STORE · 4686 APPS · iOS 10-12";
+    _subHeaderLabel.text = @"LEGACY APP STORE · 4686 APPS · TURBO DL";
     [_headerView addSubview:_subHeaderLabel];
 
     _addURLBtn = [[MBGlossButton alloc] initWithTitle:@"+IPA"];
@@ -1402,14 +1465,14 @@ static UIFont *MBMono(CGFloat size) {
     [_sortBtn addTarget:self action:@selector(cycleSortMode) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:_sortBtn];
 
-    // Category tabs
-    NSArray<NSString *> *titles = @[ @"ВСЕ", @"ИИ/ПОРТЫ", @"ИГРЫ", @"ВЕБ/СОЦ", @"УТИЛИТЫ" ];
+    // Category tabs (6 compact tabs including "✓ МОИ" installed on iPhone)
+    NSArray<NSString *> *titles = @[ @"ВСЕ", @"✓ МОИ", @"ПОРТЫ", @"ИГРЫ", @"СОЦ", @"УТИЛ" ];
     NSMutableArray<MBGlossButton *> *tabs = [NSMutableArray array];
     for (NSUInteger i = 0; i < titles.count; i++) {
         MBGlossButton *b = [[MBGlossButton alloc] initWithTitle:titles[i]];
         b.tag = (NSInteger)i;
-        b.titleLabel.font = [UIFont boldSystemFontOfSize:9.5];
-        b.contentEdgeInsets = UIEdgeInsetsMake(2, 3, 2, 3);
+        b.titleLabel.font = [UIFont boldSystemFontOfSize:9.0];
+        b.contentEdgeInsets = UIEdgeInsetsMake(2, 2, 2, 2);
         b.primaryStyle = (i == 0);
         [b addTarget:self action:@selector(tabTapped:) forControlEvents:UIControlEventTouchUpInside];
         [self.view addSubview:b];
@@ -1425,6 +1488,14 @@ static UIFont *MBMono(CGFloat size) {
     _tableView.rowHeight = 84.0;
     _tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [self.view addSubview:_tableView];
+
+    _emptyLabel = [[UILabel alloc] init];
+    _emptyLabel.font = [UIFont boldSystemFontOfSize:12.5];
+    _emptyLabel.textColor = MBTextSoft();
+    _emptyLabel.textAlignment = NSTextAlignmentCenter;
+    _emptyLabel.numberOfLines = 0;
+    _emptyLabel.hidden = YES;
+    [self.view addSubview:_emptyLabel];
 
     _footerStatusBtn = [UIButton buttonWithType:UIButtonTypeCustom];
     _footerStatusBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.90];
@@ -1481,7 +1552,7 @@ static UIFont *MBMono(CGFloat size) {
     _iosFilterBtn.frame = CGRectMake(W - 10 - filtW, y, filtW, 32);
 
     y = CGRectGetMaxY(_searchField.frame) + 6;
-    CGFloat gap = 5.0;
+    CGFloat gap = 3.5;
     CGFloat tabW = floor((W - 20.0 - gap * (_tabButtons.count - 1)) / (CGFloat)_tabButtons.count);
     for (NSUInteger i = 0; i < _tabButtons.count; i++) {
         _tabButtons[i].frame = CGRectMake(10 + i * (tabW + gap), y, tabW, 29);
@@ -1491,6 +1562,7 @@ static UIFont *MBMono(CGFloat size) {
     CGFloat footerH = 24.0;
     _footerStatusBtn.frame = CGRectMake(0, H - bot - footerH, W, footerH);
     _tableView.frame = CGRectMake(0, y, W, H - bot - footerH - y);
+    _emptyLabel.frame = CGRectMake(24, y + 60, W - 48, 90);
     _topBtn.frame = CGRectMake(W - 48, H - bot - footerH - 46, 36, 36);
 }
 
@@ -1593,17 +1665,23 @@ static UIFont *MBMono(CGFloat size) {
     NSString *cat = _tabKeys[(NSUInteger)_selectedTab];
     NSString *q = [[_searchField.text ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
     NSArray<MintBoxEntry *> *snapshot = _allEntries;
+    NSDictionary<NSString *, NSString *> *instSnap = _installedVersions ?: @{};
     BOOL onlyCompat = _onlyCompatibleIOS;
     NSInteger sortMode = _sortMode;
     NSInteger gen = ++_filterGen;
 
     __weak typeof(self) weakSelf = self;
     dispatch_async(_filterQueue, ^{
-        NSMutableArray<MintBoxEntry *> *compatList = [NSMutableArray arrayWithCapacity:snapshot.count];
+        NSMutableArray<MintBoxEntry *> *compatList = [NSMutableArray arrayWithCapacity:([cat isEqualToString:@"installed"] ? 32 : snapshot.count)];
         NSMutableArray<MintBoxEntry *> *otherList = [NSMutableArray array];
+        NSMutableSet<NSString *> *seenInstalledBids = [cat isEqualToString:@"installed"] ? [NSMutableSet set] : nil;
 
         for (MintBoxEntry *e in snapshot) {
-            if (![cat isEqualToString:@"all"]) {
+            if ([cat isEqualToString:@"installed"]) {
+                if (!e.bundleId.length || instSnap[e.bundleId] == nil) continue;
+                if ([seenInstalledBids containsObject:e.bundleId]) continue;
+                [seenInstalledBids addObject:e.bundleId];
+            } else if (![cat isEqualToString:@"all"]) {
                 if ([cat isEqualToString:@"ports"]) {
                     if (!e.isModernPort && ![e.category isEqualToString:@"ports"]) continue;
                 } else if (![e.category isEqualToString:cat]) {
@@ -1613,7 +1691,15 @@ static UIFont *MBMono(CGFloat size) {
             if (q.length > 0) {
                 if ([e.searchBlob rangeOfString:q].location == NSNotFound) continue;
             }
-            if (e.compatibleCached) {
+            if ([cat isEqualToString:@"installed"]) {
+                // Float installed ports that have newer updates straight to the top of "✓ МОИ"
+                NSString *iv = instSnap[e.bundleId];
+                if (e.isModernPort && [MintBoxCatalog isVersion:e.version newerThan:iv]) {
+                    [compatList insertObject:e atIndex:0];
+                } else {
+                    [compatList addObject:e];
+                }
+            } else if (e.compatibleCached) {
                 [compatList addObject:e];
             } else if (!onlyCompat) {
                 [otherList addObject:e];
@@ -1637,6 +1723,14 @@ static UIFont *MBMono(CGFloat size) {
             if (!s || gen != s->_filterGen) return;
             s->_filteredEntries = result;
             [s->_tableView reloadData];
+            if (result.count == 0) {
+                s->_emptyLabel.hidden = NO;
+                s->_emptyLabel.text = [cat isEqualToString:@"installed"]
+                    ? @"На этом iPhone пока нет установленных приложений из каталога MintBox.\n\nПерейдите во вкладку «ВСЕ» или «ПОРТЫ» и установите любое приложение в 1 клик!"
+                    : @"Ничего не найдено по вашему запросу.";
+            } else {
+                s->_emptyLabel.hidden = YES;
+            }
             [s refreshStorageFooterWithNote:nil];
         });
     });
@@ -1645,7 +1739,11 @@ static UIFont *MBMono(CGFloat size) {
 - (void)tabTapped:(MBGlossButton *)sender {
     _selectedTab = sender.tag;
     for (MBGlossButton *b in _tabButtons) b.primaryStyle = (b.tag == _selectedTab);
-    [self applyFilter];
+    if (_selectedTab == 1) {
+        [self refreshInstalledMapAndFilter:YES];
+    } else {
+        [self applyFilter];
+    }
 }
 
 - (void)searchChanged {
@@ -1719,7 +1817,7 @@ static UIFont *MBMono(CGFloat size) {
         MintBoxStoreViewController *s = weakSelf;
         if (s) {
             [s refreshStorageFooterWithNote:nil];
-            [s->_tableView reloadData];
+            [s refreshInstalledMapAndFilter:(s->_selectedTab == 1)];
         }
     };
     detail.modalPresentationStyle = UIModalPresentationFullScreen;
@@ -1743,9 +1841,17 @@ static UIFont *MBMono(CGFloat size) {
     cell.nameLabel.text = e.name;
     cell.subLabel.text = e.subtitle;
 
-    BOOL inst = [MintBoxCatalog isAppInstalledWithBundleId:e.bundleId];
+    NSString *instVer = e.bundleId.length ? _installedVersions[e.bundleId] : nil;
+    BOOL inst = (instVer != nil);
+    BOOL hasUpd = inst && e.isModernPort && [MintBoxCatalog isVersion:e.version newerThan:instVer];
     BOOL compat = [e isCompatibleWithCurrentIOS];
-    if (inst) {
+    if (hasUpd) {
+        cell.badgeLabel.text = @"↑ ОБНОВ.";
+        cell.badgeLabel.backgroundColor = [UIColor colorWithRed:0.10 green:0.56 blue:0.86 alpha:1.0];
+        cell.arrowLabel.text = @"ОБНОВИТЬ";
+        cell.arrowLabel.backgroundColor = [UIColor colorWithRed:0.10 green:0.56 blue:0.86 alpha:1.0];
+        cell.arrowLabel.textColor = [UIColor whiteColor];
+    } else if (inst) {
         cell.badgeLabel.text = @"✓ ЕСТЬ";
         cell.badgeLabel.backgroundColor = [UIColor colorWithRed:0.10 green:0.52 blue:0.78 alpha:1.0];
         cell.arrowLabel.text = @"ОТКРЫТЬ";
@@ -1769,7 +1875,10 @@ static UIFont *MBMono(CGFloat size) {
     }
 
     BOOL lowSpace = (!inst && e.sizeMB > 0.0 && _cachedFreeMB > 0.0 && [MintBoxCatalog estimatedInstallMBForEntry:e] > _cachedFreeMB);
-    if (lowSpace) {
+    if (hasUpd) {
+        cell.metaLabel.textColor = [UIColor colorWithRed:0.07 green:0.44 blue:0.74 alpha:1.0];
+        cell.metaLabel.text = [NSString stringWithFormat:@"стоит v%@ → новая v%@ · %@", instVer, e.version, e.sizeText];
+    } else if (lowSpace) {
         cell.metaLabel.textColor = MBDanger();
         cell.metaLabel.text = [NSString stringWithFormat:@"v%@ · %@ · ⚠ мало места", e.version, e.sizeText];
     } else {

@@ -33,6 +33,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface MintBoxCatalog : NSObject
 + (BOOL)isAppSyncUnifiedInstalled;
 + (BOOL)isAppInstalledWithBundleId:(NSString *)bundleId;
++ (NSDictionary<NSString *, NSString *> *)installedAppsVersionMap;
++ (BOOL)isVersion:(NSString *)catalogVer newerThan:(NSString *)installedVer;
 + (BOOL)isMinOSCompatibleWithDevice:(NSString *)minOS;
 + (uint64_t)deviceFreeDiskBytes;
 + (uint64_t)deviceTotalDiskBytes;

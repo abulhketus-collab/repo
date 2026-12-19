@@ -6,7 +6,7 @@
 #import <time.h>
 
 static NSString * const kMintBoxDefaultCatalogURL = @"https://abulhketus-collab.github.io/repo/store/catalog.json";
-static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v8.json";
+static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v9.json";
 static NSString * const kMintBoxMZPrefix  = @"https://is1-ssl.mzstatic.com/image/thumb/";
 
 static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
@@ -185,6 +185,58 @@ static NSInteger MBVersionWeight(NSString *ver) {
         if ([fm fileExistsAtPath:p]) return YES;
     }
     return NO;
+}
+
++ (NSDictionary<NSString *, NSString *> *)installedAppsVersionMap {
+    NSMutableDictionary<NSString *, NSString *> *map = [NSMutableDictionary dictionary];
+    @try {
+        Class wsCls = NSClassFromString(@"LSApplicationWorkspace");
+        if (wsCls && [wsCls respondsToSelector:@selector(defaultWorkspace)]) {
+            id ws = ((id (*)(id, SEL))objc_msgSend)(wsCls, @selector(defaultWorkspace));
+            SEL allSel = NSSelectorFromString(@"allInstalledApplications");
+            if (ws && [ws respondsToSelector:allSel]) {
+                NSArray *apps = ((id (*)(id, SEL))objc_msgSend)(ws, allSel);
+                SEL bidSel = NSSelectorFromString(@"applicationIdentifier");
+                SEL verSel = NSSelectorFromString(@"shortVersionString");
+                SEL bvSel  = NSSelectorFromString(@"bundleVersion");
+                for (id proxy in apps) {
+                    NSString *bid = [proxy respondsToSelector:bidSel] ? ((id (*)(id, SEL))objc_msgSend)(proxy, bidSel) : nil;
+                    if (![bid isKindOfClass:[NSString class]] || !bid.length) continue;
+                    NSString *ver = [proxy respondsToSelector:verSel] ? ((id (*)(id, SEL))objc_msgSend)(proxy, verSel) : nil;
+                    if (![ver isKindOfClass:[NSString class]] || !ver.length) {
+                        ver = [proxy respondsToSelector:bvSel] ? ((id (*)(id, SEL))objc_msgSend)(proxy, bvSel) : @"";
+                    }
+                    map[bid] = [ver isKindOfClass:[NSString class]] ? ver : @"";
+                }
+            }
+        }
+    } @catch (NSException *e) {}
+
+    // Also include MintBox Direct Jailbreak installs in /Applications
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *dirApps = [fm contentsOfDirectoryAtPath:@"/Applications" error:NULL];
+    for (NSString *a in dirApps) {
+        if (![a hasSuffix:@".app"]) continue;
+        NSString *appPath = [@"/Applications" stringByAppendingPathComponent:a];
+        NSString *marker = [appPath stringByAppendingPathComponent:@".mintbox_installed"];
+        if ([fm fileExistsAtPath:marker]) {
+            NSString *bid = [[NSString stringWithContentsOfFile:marker encoding:NSUTF8StringEncoding error:NULL]
+                             stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+            if (bid.length) {
+                NSDictionary *pl = [NSDictionary dictionaryWithContentsOfFile:[appPath stringByAppendingPathComponent:@"Info.plist"]];
+                NSString *ver = [pl[@"CFBundleShortVersionString"] isKindOfClass:[NSString class]] ? pl[@"CFBundleShortVersionString"] : @"";
+                map[bid] = ver ?: @"";
+            }
+        }
+    }
+    return [map copy];
+}
+
++ (BOOL)isVersion:(NSString *)catalogVer newerThan:(NSString *)installedVer {
+    if (!catalogVer.length || !installedVer.length) return NO;
+    NSInteger wCat = MBVersionWeight(catalogVer);
+    NSInteger wIns = MBVersionWeight(installedVer);
+    return (wCat > 0 && wIns > 0 && wCat > wIns);
 }
 
 + (BOOL)isAppInstalledWithBundleId:(NSString *)bundleId {

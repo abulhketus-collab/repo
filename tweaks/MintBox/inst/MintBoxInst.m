@@ -135,7 +135,10 @@ static BOOL MBTryLSInstallIPA(NSString *ipaPath, NSString *bundleId, NSString **
 
     NSString *tmpIPA = [tmpDir stringByAppendingPathComponent:[NSString stringWithFormat:@"mb_%d_%u.ipa", getpid(), arc4random()]];
     [fm removeItemAtPath:tmpIPA error:NULL];
-    if (![fm copyItemAtPath:ipaPath toPath:tmpIPA error:NULL]) {
+    // Zero-copy hardlink first (instant 0ms & 0 extra disk space even for 500MB games); fallback to copy if cross-FS
+    BOOL staged = (link([ipaPath fileSystemRepresentation], [tmpIPA fileSystemRepresentation]) == 0)
+               || [fm copyItemAtPath:ipaPath toPath:tmpIPA error:NULL];
+    if (!staged) {
         if (outErr) *outErr = @"Failed to stage temp IPA";
         return NO;
     }
