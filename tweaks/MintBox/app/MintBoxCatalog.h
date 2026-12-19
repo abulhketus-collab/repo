@@ -34,6 +34,12 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)isAppSyncUnifiedInstalled;
 + (BOOL)isAppInstalledWithBundleId:(NSString *)bundleId;
 + (BOOL)isMinOSCompatibleWithDevice:(NSString *)minOS;
++ (uint64_t)deviceFreeDiskBytes;
++ (uint64_t)deviceTotalDiskBytes;
++ (uint64_t)mintBoxCacheBytes;
++ (void)clearMintBoxCache;
++ (NSString *)formatBytes:(uint64_t)bytes;
++ (double)estimatedInstallMBForEntry:(MintBoxEntry *)entry;
 + (NSString *)catalogURLString;
 + (NSArray<MintBoxEntry *> *)loadLocalCatalog;
 + (void)loadLocalCatalogAsync:(void (^)(NSArray<MintBoxEntry *> *entries))completion;

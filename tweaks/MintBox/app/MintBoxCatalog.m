@@ -6,7 +6,7 @@
 #import <time.h>
 
 static NSString * const kMintBoxDefaultCatalogURL = @"https://abulhketus-collab.github.io/repo/store/catalog.json";
-static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v7.json";
+static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v8.json";
 static NSString * const kMintBoxMZPrefix  = @"https://is1-ssl.mzstatic.com/image/thumb/";
 
 static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
@@ -98,6 +98,77 @@ static NSInteger MBVersionWeight(NSString *ver) {
         devWeight = MBVersionWeight(devVer);
     });
     return MBVersionWeight(minOS) <= devWeight;
+}
+
++ (uint64_t)deviceFreeDiskBytes {
+    NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfFileSystemForPath:NSHomeDirectory() error:NULL];
+    id val = attrs[NSFileSystemFreeSize];
+    return [val respondsToSelector:@selector(unsignedLongLongValue)] ? [val unsignedLongLongValue] : 0ULL;
+}
+
++ (uint64_t)deviceTotalDiskBytes {
+    NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfFileSystemForPath:NSHomeDirectory() error:NULL];
+    id val = attrs[NSFileSystemSize];
+    return [val respondsToSelector:@selector(unsignedLongLongValue)] ? [val unsignedLongLongValue] : 0ULL;
+}
+
++ (uint64_t)folderBytesAtPath:(NSString *)dirPath skipPrefix:(nullable NSString *)skipPrefix {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *items = [fm contentsOfDirectoryAtPath:dirPath error:NULL];
+    uint64_t total = 0;
+    for (NSString *fn in items) {
+        if (skipPrefix.length && [fn hasPrefix:skipPrefix]) continue;
+        NSString *full = [dirPath stringByAppendingPathComponent:fn];
+        NSDictionary *a = [fm attributesOfItemAtPath:full error:NULL];
+        if ([a[NSFileType] isEqualToString:NSFileTypeRegular]) {
+            total += [a[NSFileSize] unsignedLongLongValue];
+        }
+    }
+    return total;
+}
+
++ (uint64_t)mintBoxCacheBytes {
+    NSArray<NSString *> *dirs = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
+    NSString *cDir = dirs.firstObject ?: NSTemporaryDirectory();
+    uint64_t sum = [self folderBytesAtPath:cDir skipPrefix:@"mintbox_catalog_cache_"];
+    sum += [self folderBytesAtPath:NSTemporaryDirectory() skipPrefix:nil];
+    return sum;
+}
+
++ (void)clearMintBoxCache {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSArray<NSString *> *dirs = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
+    NSString *cDir = dirs.firstObject ?: NSTemporaryDirectory();
+    for (NSString *fn in [fm contentsOfDirectoryAtPath:cDir error:NULL]) {
+        if ([fn hasPrefix:@"mintbox_catalog_cache_"]) continue;
+        if ([fn hasPrefix:@"mb"] || [fn hasSuffix:@".ipa"] || [fn hasSuffix:@".jpg"] || [fn hasSuffix:@".png"]) {
+            [fm removeItemAtPath:[cDir stringByAppendingPathComponent:fn] error:NULL];
+        }
+    }
+    NSString *tmp = NSTemporaryDirectory();
+    for (NSString *fn in [fm contentsOfDirectoryAtPath:tmp error:NULL]) {
+        if ([fn hasSuffix:@".ipa"] || [fn hasPrefix:@"mb"] || [fn hasPrefix:@"mintbox"]) {
+            [fm removeItemAtPath:[tmp stringByAppendingPathComponent:fn] error:NULL];
+        }
+    }
+}
+
++ (NSString *)formatBytes:(uint64_t)bytes {
+    double mb = (double)bytes / (1024.0 * 1024.0);
+    if (mb >= 1024.0) {
+        return [NSString stringWithFormat:@"%.2f ГБ", mb / 1024.0];
+    } else if (mb >= 10.0) {
+        return [NSString stringWithFormat:@"%.0f МБ", mb];
+    } else if (mb >= 0.1) {
+        return [NSString stringWithFormat:@"%.1f МБ", mb];
+    } else {
+        return [NSString stringWithFormat:@"%llu КБ", (unsigned long long)(bytes / 1024ULL)];
+    }
+}
+
++ (double)estimatedInstallMBForEntry:(MintBoxEntry *)entry {
+    if (!entry || entry.sizeMB <= 0.0) return 0.0;
+    return MAX(entry.sizeMB * 2.1, entry.sizeMB + 6.0);
 }
 
 + (BOOL)isAppSyncUnifiedInstalled {

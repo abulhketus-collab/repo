@@ -366,6 +366,12 @@ static UIFont *MBMono(CGFloat size) {
     UILabel *_metaLabel;
     UILabel *_compatPill;
     UILabel *_portBanner;
+    MBGlossCard *_storageCard;
+    UILabel *_storageTopLabel;
+    UIView *_storageTrack;
+    UIView *_storageUsedBar;
+    UIView *_storageAppBar;
+    UILabel *_storageBottomLabel;
     MBGlossCard *_shotsCard;
     UILabel *_shotsHeader;
     UILabel *_shotsHint;
@@ -523,6 +529,42 @@ static UIFont *MBMono(CGFloat size) {
     _portBanner.hidden = !self.entry.isModernPort;
     [_scroll addSubview:_portBanner];
 
+    // Live iPhone Free Storage vs App Size Comparison Card
+    _storageCard = [[MBGlossCard alloc] initWithFrame:CGRectZero];
+    UITapGestureRecognizer *stTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(storageCardTapped)];
+    [_storageCard addGestureRecognizer:stTap];
+    [_scroll addSubview:_storageCard];
+
+    _storageTopLabel = [[UILabel alloc] init];
+    _storageTopLabel.font = [UIFont boldSystemFontOfSize:10.5];
+    _storageTopLabel.textColor = MBTextDark();
+    _storageTopLabel.adjustsFontSizeToFitWidth = YES;
+    _storageTopLabel.minimumScaleFactor = 0.78;
+    [_storageCard addSubview:_storageTopLabel];
+
+    _storageTrack = [[UIView alloc] init];
+    _storageTrack.backgroundColor = MBMintSoftBg();
+    _storageTrack.layer.cornerRadius = 4.5;
+    _storageTrack.layer.borderWidth = 0.8;
+    _storageTrack.layer.borderColor = MBMintBorder().CGColor;
+    _storageTrack.clipsToBounds = YES;
+    [_storageCard addSubview:_storageTrack];
+
+    _storageUsedBar = [[UIView alloc] init];
+    _storageUsedBar.backgroundColor = [UIColor colorWithRed:0.62 green:0.74 blue:0.67 alpha:0.90];
+    [_storageTrack addSubview:_storageUsedBar];
+
+    _storageAppBar = [[UIView alloc] init];
+    _storageAppBar.backgroundColor = MBGreenMain();
+    [_storageTrack addSubview:_storageAppBar];
+
+    _storageBottomLabel = [[UILabel alloc] init];
+    _storageBottomLabel.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightSemibold];
+    _storageBottomLabel.textColor = MBGreenDeep();
+    _storageBottomLabel.adjustsFontSizeToFitWidth = YES;
+    _storageBottomLabel.minimumScaleFactor = 0.75;
+    [_storageCard addSubview:_storageBottomLabel];
+
     BOOL hasAppSync = [MintBoxCatalog isAppSyncUnifiedInstalled];
     _appSyncNotice = [[UILabel alloc] init];
     _appSyncNotice.font = [UIFont boldSystemFontOfSize:11.0];
@@ -631,7 +673,76 @@ static UIFont *MBMono(CGFloat size) {
     [_scroll addSubview:_uninstallButton];
 
     [self refreshButtons];
+    [self refreshStorageComparison];
     [self loadScreenshots];
+}
+
+- (void)refreshStorageComparison {
+    uint64_t freeB  = [MintBoxCatalog deviceFreeDiskBytes];
+    uint64_t totalB = [MintBoxCatalog deviceTotalDiskBytes];
+    double freeMB   = (double)freeB / (1024.0 * 1024.0);
+    double totalMB  = MAX(1.0, (double)totalB / (1024.0 * 1024.0));
+    double appMB    = self.entry.sizeMB;
+    double needMB   = [MintBoxCatalog estimatedInstallMBForEntry:self.entry];
+
+    NSString *freeStr = [MintBoxCatalog formatBytes:freeB];
+    NSString *appStr  = self.entry.sizeText.length ? self.entry.sizeText : @"?";
+
+    if (appMB > 0.0) {
+        NSString *needStr = [MintBoxCatalog formatBytes:(uint64_t)(needMB * 1024.0 * 1024.0)];
+        _storageTopLabel.text = [NSString stringWithFormat:@"📦 Размер: %@ (нужно ~%@)  ·  💾 Свободно: %@", appStr, needStr, freeStr];
+    } else {
+        _storageTopLabel.text = [NSString stringWithFormat:@"📦 Размер: %@  ·  💾 Свободно на iPhone: %@", appStr, freeStr];
+    }
+
+    if (_installed) {
+        _storageAppBar.backgroundColor = [UIColor colorWithRed:0.10 green:0.52 blue:0.78 alpha:1.0];
+        _storageBottomLabel.textColor = MBGreenDeep();
+        _storageBottomLabel.text = [NSString stringWithFormat:@"✓ Уже установлено · на iPhone свободно %@ из %@", freeStr, [MintBoxCatalog formatBytes:totalB]];
+    } else if (appMB > 0.0 && needMB > freeMB) {
+        double missingMB = needMB - freeMB;
+        _storageAppBar.backgroundColor = MBDanger();
+        _storageBottomLabel.textColor = MBDanger();
+        _storageBottomLabel.text = [NSString stringWithFormat:@"⚠ Мало памяти! Не хватает ~%@ (тап — очистить кэш)", [MintBoxCatalog formatBytes:(uint64_t)(missingMB * 1024.0 * 1024.0)]];
+    } else if (appMB > 0.0) {
+        double remainMB = MAX(0.0, freeMB - appMB);
+        double pctFree = (freeMB > 0.1) ? MIN(100.0, (needMB / freeMB) * 100.0) : 0.0;
+        BOOL tight = (pctFree >= 65.0 || remainMB < 250.0);
+        _storageAppBar.backgroundColor = tight ? [UIColor colorWithRed:0.86 green:0.58 blue:0.12 alpha:1.0] : MBGreenMain();
+        _storageBottomLabel.textColor = tight ? MBAmberText() : MBGreenDeep();
+        NSString *remStr = [MintBoxCatalog formatBytes:(uint64_t)(remainMB * 1024.0 * 1024.0)];
+        _storageBottomLabel.text = [NSString stringWithFormat:@"✓ Поместится · после установки останется ~%@ (%.0f%% своб.)", remStr, pctFree];
+    } else {
+        _storageAppBar.backgroundColor = MBGreenMain();
+        _storageBottomLabel.textColor = MBGreenDeep();
+        _storageBottomLabel.text = [NSString stringWithFormat:@"💾 Свободно %@ из %@", freeStr, [MintBoxCatalog formatBytes:totalB]];
+    }
+
+    CGFloat tw = _storageTrack.bounds.size.width;
+    if (tw > 10.0) {
+        double usedMB = MAX(0.0, totalMB - freeMB);
+        CGFloat usedFrac = (CGFloat)MIN(1.0, MAX(0.0, usedMB / totalMB));
+        CGFloat appFrac  = (appMB > 0.0) ? (CGFloat)MIN(1.0 - usedFrac, MAX(0.03, needMB / totalMB)) : 0.0;
+        _storageUsedBar.frame = CGRectMake(0, 0, floor(tw * usedFrac), _storageTrack.bounds.size.height);
+        _storageAppBar.frame  = CGRectMake(CGRectGetMaxX(_storageUsedBar.frame), 0, floor(tw * appFrac), _storageTrack.bounds.size.height);
+    }
+}
+
+- (void)storageCardTapped {
+    uint64_t freeB  = [MintBoxCatalog deviceFreeDiskBytes];
+    uint64_t totalB = [MintBoxCatalog deviceTotalDiskBytes];
+    uint64_t cacheB = [MintBoxCatalog mintBoxCacheBytes];
+    NSString *msg = [NSString stringWithFormat:@"Свободно на iPhone: %@ из %@\nКэш MintBox (иконки, скриншоты, temp): %@",
+                     [MintBoxCatalog formatBytes:freeB],
+                     [MintBoxCatalog formatBytes:totalB],
+                     [MintBoxCatalog formatBytes:cacheB]];
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"💾 Память iPhone" message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"🧹 Очистить кэш MintBox" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+        [MintBoxCatalog clearMintBoxCache];
+        [self refreshStorageComparison];
+    }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:ac animated:YES completion:nil];
 }
 
 - (void)loadScreenshots {
@@ -794,6 +905,14 @@ static UIFont *MBMono(CGFloat size) {
         y = CGRectGetMaxY(_portBanner.frame) + 7.0;
     }
 
+    // Visual Storage Comparison Card (App Size vs iPhone Free Space)
+    _storageCard.frame = CGRectMake(pad, y, cw, 56.0);
+    _storageTopLabel.frame = CGRectMake(10, 6, cw - 20, 15.0);
+    _storageTrack.frame = CGRectMake(10, 24, cw - 20, 9.0);
+    _storageBottomLabel.frame = CGRectMake(10, 36, cw - 20, 14.0);
+    [self refreshStorageComparison];
+    y = CGRectGetMaxY(_storageCard.frame) + 8.0;
+
     // Primary Download / Open action right below header
     _actionButton.frame = CGRectMake(pad, y, cw, 46.0);
     y = CGRectGetMaxY(_actionButton.frame) + 8.0;
@@ -903,8 +1022,36 @@ static UIFont *MBMono(CGFloat size) {
             s->_terminalLabel.text = message;
         }
         [s refreshButtons];
+        [s refreshStorageComparison];
     }];
     [self refreshButtons];
+}
+
+- (void)checkSpaceAndStartDownload {
+    uint64_t freeB = [MintBoxCatalog deviceFreeDiskBytes];
+    double freeMB  = (double)freeB / (1024.0 * 1024.0);
+    double needMB  = [MintBoxCatalog estimatedInstallMBForEntry:self.entry];
+    if (self.entry.sizeMB > 0.0 && needMB > freeMB) {
+        NSString *msg = [NSString stringWithFormat:@"«%@» весит %@ (для скачивания и распаковки нужно ~%@), а на вашем iPhone свободно %@.\n\nПриложение может не поместиться. Освободите место или очистите кэш MintBox.",
+                         self.entry.name,
+                         self.entry.sizeText,
+                         [MintBoxCatalog formatBytes:(uint64_t)(needMB * 1024.0 * 1024.0)],
+                         [MintBoxCatalog formatBytes:freeB]];
+        UIAlertController *warn = [UIAlertController alertControllerWithTitle:@"⚠ Мало памяти на iPhone"
+                                                                      message:msg
+                                                               preferredStyle:UIAlertControllerStyleAlert];
+        [warn addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+        [warn addAction:[UIAlertAction actionWithTitle:@"🧹 Очистить кэш MintBox" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [MintBoxCatalog clearMintBoxCache];
+            [self refreshStorageComparison];
+        }]];
+        [warn addAction:[UIAlertAction actionWithTitle:@"Всё равно скачать" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+            [self startDownloadFlow];
+        }]];
+        [self presentViewController:warn animated:YES completion:nil];
+        return;
+    }
+    [self startDownloadFlow];
 }
 
 - (void)actionTapped {
@@ -925,16 +1072,16 @@ static UIFont *MBMono(CGFloat size) {
     if (![self.entry isCompatibleWithCurrentIOS]) {
         NSString *devIOS = [[UIDevice currentDevice] systemVersion] ?: @"10.3.3";
         UIAlertController *warn = [UIAlertController alertControllerWithTitle:@"Несовместимая версия iOS"
-                                                                      message:[NSString stringWithFormat:@"Это приложение требует iOS %@+, а на вашем iPhone установлен iOS %@.\n\nПопробуйте одно из 28+ приложений с зелёным значком «iOS 10 ✓» — или всё равно скачать .ipa?", self.entry.minIOS, devIOS]
+                                                                      message:[NSString stringWithFormat:@"Это приложение требует iOS %@+, а на вашем iPhone установлен iOS %@.\n\nПопробуйте приложения с зелёным значком «iOS 10 ✓» — или всё равно скачать .ipa?", self.entry.minIOS, devIOS]
                                                                preferredStyle:UIAlertControllerStyleAlert];
         [warn addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
         [warn addAction:[UIAlertAction actionWithTitle:@"Всё равно скачать" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-            [self startDownloadFlow];
+            [self checkSpaceAndStartDownload];
         }]];
         [self presentViewController:warn animated:YES completion:nil];
         return;
     }
-    [self startDownloadFlow];
+    [self checkSpaceAndStartDownload];
 }
 
 - (void)secondaryTapped {
@@ -975,6 +1122,7 @@ static UIFont *MBMono(CGFloat size) {
             }
             s->_terminalLabel.text = msg;
             [s refreshButtons];
+            [s refreshStorageComparison];
         }];
     }]];
     [self presentViewController:ac animated:YES completion:nil];
@@ -1117,7 +1265,8 @@ static UIFont *MBMono(CGFloat size) {
     BOOL _onlyCompatibleIOS;
 
     UITableView *_tableView;
-    UILabel *_footerStatusLabel;
+    UIButton *_footerStatusBtn;
+    double _cachedFreeMB;
     MBGlossButton *_topBtn;
     dispatch_queue_t _filterQueue;
     NSInteger _filterGen;
@@ -1143,7 +1292,7 @@ static UIFont *MBMono(CGFloat size) {
 
     [self buildUI];
     [self refreshAppSyncBanner];
-    _footerStatusLabel.text = @"Загрузка каталога 4500+ приложений...";
+    [self refreshStorageFooterWithNote:@"Загрузка каталога 4600+ приложений..."];
 
     __weak typeof(self) weakSelf = self;
     [MintBoxCatalog loadLocalCatalogAsync:^(NSArray<MintBoxEntry *> *entries) {
@@ -1152,7 +1301,7 @@ static UIFont *MBMono(CGFloat size) {
         s->_allEntries = entries ?: @[];
         [s applyFilter];
         [s syncRemoteCatalogSilent:YES];
-        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.7.0 opened (localApps=%lu appSync=%d ios=%@)",
+        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.8.0 opened (localApps=%lu appSync=%d ios=%@)",
                    (unsigned long)s->_allEntries.count,
                    (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
                    [[UIDevice currentDevice] systemVersion]);
@@ -1162,6 +1311,7 @@ static UIFont *MBMono(CGFloat size) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self refreshAppSyncBanner];
+    [self refreshStorageFooterWithNote:nil];
     [_tableView reloadData];
 }
 
@@ -1186,13 +1336,13 @@ static UIFont *MBMono(CGFloat size) {
     _logoLabel = [[UILabel alloc] init];
     _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
     _logoLabel.textColor = [UIColor whiteColor];
-    _logoLabel.text = @"✦ MINTBOX '95 v1.7";
+    _logoLabel.text = @"✦ MINTBOX '95 v1.8";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
     _subHeaderLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold];
     _subHeaderLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.90];
-    _subHeaderLabel.text = @"LEGACY APP STORE · 4685 APPS · iOS 10-12";
+    _subHeaderLabel.text = @"LEGACY APP STORE · 4686 APPS · iOS 10-12";
     [_headerView addSubview:_subHeaderLabel];
 
     _addURLBtn = [[MBGlossButton alloc] initWithTitle:@"+IPA"];
@@ -1276,14 +1426,16 @@ static UIFont *MBMono(CGFloat size) {
     _tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [self.view addSubview:_tableView];
 
-    _footerStatusLabel = [[UILabel alloc] init];
-    _footerStatusLabel.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.86];
-    _footerStatusLabel.font = MBMono(9.5);
-    _footerStatusLabel.textColor = MBGreenDeep();
-    _footerStatusLabel.textAlignment = NSTextAlignmentCenter;
-    _footerStatusLabel.layer.borderWidth = 0.8;
-    _footerStatusLabel.layer.borderColor = MBMintBorder().CGColor;
-    [self.view addSubview:_footerStatusLabel];
+    _footerStatusBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+    _footerStatusBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.90];
+    _footerStatusBtn.titleLabel.font = MBMono(9.5);
+    _footerStatusBtn.titleLabel.adjustsFontSizeToFitWidth = YES;
+    _footerStatusBtn.titleLabel.minimumScaleFactor = 0.75;
+    [_footerStatusBtn setTitleColor:MBGreenDeep() forState:UIControlStateNormal];
+    _footerStatusBtn.layer.borderWidth = 0.8;
+    _footerStatusBtn.layer.borderColor = MBMintBorder().CGColor;
+    [_footerStatusBtn addTarget:self action:@selector(showStorageManager) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_footerStatusBtn];
 
     _topBtn = [[MBGlossButton alloc] initWithTitle:@"▲"];
     _topBtn.primaryStyle = YES;
@@ -1336,10 +1488,43 @@ static UIFont *MBMono(CGFloat size) {
     }
 
     y += 35.0;
-    CGFloat footerH = 22.0;
-    _footerStatusLabel.frame = CGRectMake(0, H - bot - footerH, W, footerH);
+    CGFloat footerH = 24.0;
+    _footerStatusBtn.frame = CGRectMake(0, H - bot - footerH, W, footerH);
     _tableView.frame = CGRectMake(0, y, W, H - bot - footerH - y);
     _topBtn.frame = CGRectMake(W - 48, H - bot - footerH - 46, 36, 36);
+}
+
+- (void)refreshStorageFooterWithNote:(nullable NSString *)note {
+    uint64_t freeB = [MintBoxCatalog deviceFreeDiskBytes];
+    _cachedFreeMB = (double)freeB / (1024.0 * 1024.0);
+    NSString *freeStr = [MintBoxCatalog formatBytes:freeB];
+    UIColor *txtCol = (_cachedFreeMB < 350.0) ? MBDanger() : ((_cachedFreeMB < 1024.0) ? MBAmberText() : MBGreenDeep());
+    [_footerStatusBtn setTitleColor:txtCol forState:UIControlStateNormal];
+    NSString *title = note.length
+        ? [NSString stringWithFormat:@"%@  ·  💾 %@", note, freeStr]
+        : [NSString stringWithFormat:@"Приложений: %lu/%lu  ·  💾 Свободно: %@ [⚙]",
+           (unsigned long)_filteredEntries.count,
+           (unsigned long)_allEntries.count,
+           freeStr];
+    [_footerStatusBtn setTitle:title forState:UIControlStateNormal];
+}
+
+- (void)showStorageManager {
+    uint64_t freeB  = [MintBoxCatalog deviceFreeDiskBytes];
+    uint64_t totalB = [MintBoxCatalog deviceTotalDiskBytes];
+    uint64_t cacheB = [MintBoxCatalog mintBoxCacheBytes];
+    NSString *msg = [NSString stringWithFormat:@"Свободно на iPhone: %@ из %@\nЗанято кэшем MintBox (иконки, скриншоты, temp .ipa): %@\n\nИгры, которые не влезут в свободную память, подсвечиваются предупреждением «⚠ мало места».",
+                     [MintBoxCatalog formatBytes:freeB],
+                     [MintBoxCatalog formatBytes:totalB],
+                     [MintBoxCatalog formatBytes:cacheB]];
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"💾 Память iPhone" message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [ac addAction:[UIAlertAction actionWithTitle:@"🧹 Очистить кэш MintBox" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+        [MintBoxCatalog clearMintBoxCache];
+        [self refreshStorageFooterWithNote:@"Кэш очищен"];
+        [self->_tableView reloadData];
+    }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:ac animated:YES completion:nil];
 }
 
 - (void)scrollToTopTapped {
@@ -1390,7 +1575,7 @@ static UIFont *MBMono(CGFloat size) {
                                                        preferredStyle:UIAlertControllerStyleAlert];
     [ac addAction:[UIAlertAction actionWithTitle:@"Скопировать cydia.akemi.ai" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         [UIPasteboard generalPasteboard].string = @"https://cydia.akemi.ai/";
-        _footerStatusLabel.text = @"Скопировано: https://cydia.akemi.ai/";
+        [self refreshStorageFooterWithNote:@"Скопировано: cydia.akemi.ai"];
     }]];
     [ac addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:ac animated:YES completion:nil];
@@ -1452,10 +1637,7 @@ static UIFont *MBMono(CGFloat size) {
             if (!s || gen != s->_filterGen) return;
             s->_filteredEntries = result;
             [s->_tableView reloadData];
-            s->_footerStatusLabel.text = [NSString stringWithFormat:@"Приложений: %lu из %lu  ·  iOS %@  ·  AppSync / Direct JB",
-                                          (unsigned long)result.count,
-                                          (unsigned long)s->_allEntries.count,
-                                          [[UIDevice currentDevice] systemVersion]];
+            [s refreshStorageFooterWithNote:nil];
         });
     });
 }
@@ -1474,7 +1656,7 @@ static UIFont *MBMono(CGFloat size) {
 - (void)refreshTapped { [self syncRemoteCatalogSilent:NO]; }
 
 - (void)syncRemoteCatalogSilent:(BOOL)silent {
-    if (!silent) _footerStatusLabel.text = @"Обновление каталога с сервера...";
+    if (!silent) [self refreshStorageFooterWithNote:@"Обновление каталога..."];
     __weak typeof(self) weakSelf = self;
     [MintBoxCatalog fetchRemoteCatalogWithCompletion:^(NSArray<MintBoxEntry *> *entries, NSString *errorMsg) {
         MintBoxStoreViewController *s = weakSelf;
@@ -1482,9 +1664,9 @@ static UIFont *MBMono(CGFloat size) {
         if (entries.count > 0) {
             s->_allEntries = entries;
             [s applyFilter];
-            if (!silent) s->_footerStatusLabel.text = [NSString stringWithFormat:@"Каталог обновлён: %lu приложений", (unsigned long)entries.count];
+            if (!silent) [s refreshStorageFooterWithNote:[NSString stringWithFormat:@"Обновлено: %lu", (unsigned long)entries.count]];
         } else if (!silent) {
-            s->_footerStatusLabel.text = [NSString stringWithFormat:@"Локальный каталог (%@)", errorMsg ?: @"офлайн"];
+            [s refreshStorageFooterWithNote:[NSString stringWithFormat:@"Локальный (%@)", errorMsg ?: @"офлайн"]];
         }
     }];
 }
@@ -1535,7 +1717,10 @@ static UIFont *MBMono(CGFloat size) {
     __weak typeof(self) weakSelf = self;
     detail.onInstallFinished = ^{
         MintBoxStoreViewController *s = weakSelf;
-        if (s) [s->_tableView reloadData];
+        if (s) {
+            [s refreshStorageFooterWithNote:nil];
+            [s->_tableView reloadData];
+        }
     };
     detail.modalPresentationStyle = UIModalPresentationFullScreen;
     [self presentViewController:detail animated:YES completion:nil];
@@ -1583,8 +1768,15 @@ static UIFont *MBMono(CGFloat size) {
         cell.arrowLabel.textColor = MBGreenDeep();
     }
 
-    cell.metaLabel.text = [NSString stringWithFormat:@"v%@ · iOS %@%@ · %@",
-                           e.version, e.minIOS, compat ? @" ✓" : @"+", e.sizeText];
+    BOOL lowSpace = (!inst && e.sizeMB > 0.0 && _cachedFreeMB > 0.0 && [MintBoxCatalog estimatedInstallMBForEntry:e] > _cachedFreeMB);
+    if (lowSpace) {
+        cell.metaLabel.textColor = MBDanger();
+        cell.metaLabel.text = [NSString stringWithFormat:@"v%@ · %@ · ⚠ мало места", e.version, e.sizeText];
+    } else {
+        cell.metaLabel.textColor = MBGreenDeep();
+        cell.metaLabel.text = [NSString stringWithFormat:@"v%@ · iOS %@%@ · %@",
+                               e.version, e.minIOS, compat ? @" ✓" : @"+", e.sizeText];
+    }
 
     __weak MintBoxAppCell *weakCell = cell;
     NSString *expectedId = e.entryId;
