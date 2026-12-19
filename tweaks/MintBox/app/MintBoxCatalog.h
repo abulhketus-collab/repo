@@ -35,6 +35,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)isMinOSCompatibleWithDevice:(NSString *)minOS;
 + (NSString *)catalogURLString;
 + (NSArray<MintBoxEntry *> *)loadLocalCatalog;
++ (void)loadLocalCatalogAsync:(void (^)(NSArray<MintBoxEntry *> *entries))completion;
 + (void)fetchRemoteCatalogWithCompletion:(void (^)(NSArray<MintBoxEntry *> * _Nullable entries, NSString * _Nullable errorMsg))completion;
 @end
 

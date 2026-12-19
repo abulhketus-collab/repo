@@ -822,6 +822,9 @@ static UIFont *MBMono(CGFloat size) {
 
     UITableView *_tableView;
     UILabel *_footerStatusLabel;
+    MBGlossButton *_topBtn;
+    dispatch_queue_t _filterQueue;
+    NSInteger _filterGen;
 
     NSArray<MintBoxEntry *> *_allEntries;
     NSArray<MintBoxEntry *> *_filteredEntries;
@@ -837,18 +840,27 @@ static UIFont *MBMono(CGFloat size) {
 
     _tabKeys = @[ @"all", @"ports", @"games", @"social", @"tools" ];
     _selectedTab = 0;
-    _onlyCompatibleIOS = YES; // Default ON: only show guaranteed compatible iOS apps first!
+    _onlyCompatibleIOS = YES;
+    _filterQueue = dispatch_queue_create("com.cocxace.mintbox.filter", DISPATCH_QUEUE_SERIAL);
+    _allEntries = @[];
+    _filteredEntries = @[];
 
     [self buildUI];
-    _allEntries = [MintBoxCatalog loadLocalCatalog];
-    [self applyFilter];
     [self refreshAppSyncBanner];
-    [self syncRemoteCatalogSilent:YES];
+    _footerStatusLabel.text = @"Загрузка каталога 4500+ приложений...";
 
-    CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.4.0 opened (localApps=%lu appSync=%d ios=%@)",
-               (unsigned long)_allEntries.count,
-               (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
-               [[UIDevice currentDevice] systemVersion]);
+    __weak typeof(self) weakSelf = self;
+    [MintBoxCatalog loadLocalCatalogAsync:^(NSArray<MintBoxEntry *> *entries) {
+        MintBoxStoreViewController *s = weakSelf;
+        if (!s) return;
+        s->_allEntries = entries ?: @[];
+        [s applyFilter];
+        [s syncRemoteCatalogSilent:YES];
+        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.5.0 opened (localApps=%lu appSync=%d ios=%@)",
+                   (unsigned long)s->_allEntries.count,
+                   (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
+                   [[UIDevice currentDevice] systemVersion]);
+    }];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -878,13 +890,13 @@ static UIFont *MBMono(CGFloat size) {
     _logoLabel = [[UILabel alloc] init];
     _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
     _logoLabel.textColor = [UIColor whiteColor];
-    _logoLabel.text = @"✦ MINTBOX '95 v1.4";
+    _logoLabel.text = @"✦ MINTBOX '95 v1.5";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
     _subHeaderLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold];
     _subHeaderLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.90];
-    _subHeaderLabel.text = @"LEGACY APP STORE · 1470+ APPS · iOS 10-12";
+    _subHeaderLabel.text = @"LEGACY APP STORE · 4600+ APPS · iOS 10-12";
     [_headerView addSubview:_subHeaderLabel];
 
     _addURLBtn = [[MBGlossButton alloc] initWithTitle:@"+IPA"];
@@ -976,6 +988,14 @@ static UIFont *MBMono(CGFloat size) {
     _footerStatusLabel.layer.borderWidth = 0.8;
     _footerStatusLabel.layer.borderColor = MBMintBorder().CGColor;
     [self.view addSubview:_footerStatusLabel];
+
+    _topBtn = [[MBGlossButton alloc] initWithTitle:@"▲"];
+    _topBtn.primaryStyle = YES;
+    _topBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14.0];
+    _topBtn.layer.cornerRadius = 18.0;
+    _topBtn.alpha = 0.0;
+    [_topBtn addTarget:self action:@selector(scrollToTopTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_topBtn];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -1023,6 +1043,21 @@ static UIFont *MBMono(CGFloat size) {
     CGFloat footerH = 22.0;
     _footerStatusLabel.frame = CGRectMake(0, H - bot - footerH, W, footerH);
     _tableView.frame = CGRectMake(0, y, W, H - bot - footerH - y);
+    _topBtn.frame = CGRectMake(W - 48, H - bot - footerH - 46, 36, 36);
+}
+
+- (void)scrollToTopTapped {
+    if (_filteredEntries.count > 0) {
+        [_tableView setContentOffset:CGPointZero animated:YES];
+    }
+}
+
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    BOOL show = (scrollView.contentOffset.y > 600.0);
+    CGFloat targetAlpha = show ? 0.94 : 0.0;
+    if (fabs(_topBtn.alpha - targetAlpha) > 0.1) {
+        [UIView animateWithDuration:0.18 animations:^{ self->_topBtn.alpha = targetAlpha; }];
+    }
 }
 
 - (void)toggleIOSFilter {
@@ -1076,45 +1111,57 @@ static UIFont *MBMono(CGFloat size) {
 - (void)applyFilter {
     NSString *cat = _tabKeys[(NSUInteger)_selectedTab];
     NSString *q = [[_searchField.text ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
+    NSArray<MintBoxEntry *> *snapshot = _allEntries;
+    BOOL onlyCompat = _onlyCompatibleIOS;
+    NSInteger sortMode = _sortMode;
+    NSInteger gen = ++_filterGen;
 
-    NSMutableArray<MintBoxEntry *> *compatList = [NSMutableArray arrayWithCapacity:_allEntries.count];
-    NSMutableArray<MintBoxEntry *> *otherList = [NSMutableArray array];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(_filterQueue, ^{
+        NSMutableArray<MintBoxEntry *> *compatList = [NSMutableArray arrayWithCapacity:snapshot.count];
+        NSMutableArray<MintBoxEntry *> *otherList = [NSMutableArray array];
 
-    for (MintBoxEntry *e in _allEntries) {
-        if (![cat isEqualToString:@"all"]) {
-            if ([cat isEqualToString:@"ports"]) {
-                if (!e.isModernPort && ![e.category isEqualToString:@"ports"]) continue;
-            } else if (![e.category isEqualToString:cat]) {
-                continue;
+        for (MintBoxEntry *e in snapshot) {
+            if (![cat isEqualToString:@"all"]) {
+                if ([cat isEqualToString:@"ports"]) {
+                    if (!e.isModernPort && ![e.category isEqualToString:@"ports"]) continue;
+                } else if (![e.category isEqualToString:cat]) {
+                    continue;
+                }
+            }
+            if (q.length > 0) {
+                if ([e.searchBlob rangeOfString:q].location == NSNotFound) continue;
+            }
+            if (e.compatibleCached) {
+                [compatList addObject:e];
+            } else if (!onlyCompat) {
+                [otherList addObject:e];
             }
         }
-        if (q.length > 0) {
-            if ([e.searchBlob rangeOfString:q].location == NSNotFound) continue;
+        [compatList addObjectsFromArray:otherList];
+        if (sortMode == 1) {
+            [compatList sortUsingComparator:^NSComparisonResult(MintBoxEntry *a, MintBoxEntry *b) {
+                return [a.name localizedCaseInsensitiveCompare:b.name];
+            }];
+        } else if (sortMode == 2) {
+            [compatList sortUsingComparator:^NSComparisonResult(MintBoxEntry *a, MintBoxEntry *b) {
+                if (a.sizeMB < b.sizeMB) return NSOrderedAscending;
+                if (a.sizeMB > b.sizeMB) return NSOrderedDescending;
+                return NSOrderedSame;
+            }];
         }
-        if (e.compatibleCached) {
-            [compatList addObject:e];
-        } else if (!_onlyCompatibleIOS) {
-            [otherList addObject:e];
-        }
-    }
-    [compatList addObjectsFromArray:otherList];
-    if (_sortMode == 1) {
-        [compatList sortUsingComparator:^NSComparisonResult(MintBoxEntry *a, MintBoxEntry *b) {
-            return [a.name localizedCaseInsensitiveCompare:b.name];
-        }];
-    } else if (_sortMode == 2) {
-        [compatList sortUsingComparator:^NSComparisonResult(MintBoxEntry *a, MintBoxEntry *b) {
-            if (a.sizeMB < b.sizeMB) return NSOrderedAscending;
-            if (a.sizeMB > b.sizeMB) return NSOrderedDescending;
-            return NSOrderedSame;
-        }];
-    }
-    _filteredEntries = [compatList copy];
-    [_tableView reloadData];
-    _footerStatusLabel.text = [NSString stringWithFormat:@"Приложений: %lu из %lu  ·  iOS %@  ·  AppSync / Direct JB",
-                               (unsigned long)_filteredEntries.count,
-                               (unsigned long)_allEntries.count,
-                               [[UIDevice currentDevice] systemVersion]];
+        NSArray<MintBoxEntry *> *result = [compatList copy];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            MintBoxStoreViewController *s = weakSelf;
+            if (!s || gen != s->_filterGen) return;
+            s->_filteredEntries = result;
+            [s->_tableView reloadData];
+            s->_footerStatusLabel.text = [NSString stringWithFormat:@"Приложений: %lu из %lu  ·  iOS %@  ·  AppSync / Direct JB",
+                                          (unsigned long)result.count,
+                                          (unsigned long)s->_allEntries.count,
+                                          [[UIDevice currentDevice] systemVersion]];
+        });
+    });
 }
 
 - (void)tabTapped:(MBGlossButton *)sender {

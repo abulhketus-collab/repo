@@ -6,7 +6,7 @@
 #import <time.h>
 
 static NSString * const kMintBoxDefaultCatalogURL = @"https://abulhketus-collab.github.io/repo/store/catalog.json";
-static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v4.json";
+static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v5.json";
 
 static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
     id v = d[k];
@@ -70,8 +70,13 @@ static NSInteger MBVersionWeight(NSString *ver) {
 
 + (BOOL)isMinOSCompatibleWithDevice:(NSString *)minOS {
     if (!minOS.length) return YES;
-    NSString *devVer = [[UIDevice currentDevice] systemVersion] ?: @"10.3.3";
-    return MBVersionWeight(minOS) <= MBVersionWeight(devVer);
+    static NSInteger devWeight = 0;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *devVer = [[UIDevice currentDevice] systemVersion] ?: @"10.3.3";
+        devWeight = MBVersionWeight(devVer);
+    });
+    return MBVersionWeight(minOS) <= devWeight;
 }
 
 + (BOOL)isAppSyncUnifiedInstalled {
@@ -151,12 +156,30 @@ static NSInteger MBVersionWeight(NSString *ver) {
 }
 
 + (NSArray<MintBoxEntry *> *)loadLocalCatalog {
-    // Load bundled catalog first, and prefer cached remote only if it has >= bundled count
+    // Parse only ONE file (avoid double-parsing 4500+ entries on iPhone 5s!)
+    NSFileManager *fm = [NSFileManager defaultManager];
     NSString *bundledPath = [[NSBundle mainBundle] pathForResource:@"catalog" ofType:@"json"];
-    NSArray<MintBoxEntry *> *bundled = bundledPath.length
-        ? [self parseCatalogData:[NSData dataWithContentsOfFile:bundledPath]] : @[];
-    NSArray<MintBoxEntry *> *cached = [self parseCatalogData:[NSData dataWithContentsOfFile:[self cachePath]]];
-    return (cached.count >= bundled.count && cached.count > 0) ? cached : bundled;
+    NSString *cPath = [self cachePath];
+    unsigned long long bSz = [[fm attributesOfItemAtPath:bundledPath error:NULL][NSFileSize] unsignedLongLongValue];
+    unsigned long long cSz = [[fm attributesOfItemAtPath:cPath error:NULL][NSFileSize] unsignedLongLongValue];
+    if (cSz > 0 && cSz >= bSz) {
+        NSArray<MintBoxEntry *> *cached = [self parseCatalogData:[NSData dataWithContentsOfFile:cPath options:NSDataReadingMappedIfSafe error:NULL]];
+        if (cached.count > 0) return cached;
+    }
+    if (bundledPath.length) {
+        NSArray<MintBoxEntry *> *bundled = [self parseCatalogData:[NSData dataWithContentsOfFile:bundledPath options:NSDataReadingMappedIfSafe error:NULL]];
+        if (bundled.count > 0) return bundled;
+    }
+    return @[];
+}
+
++ (void)loadLocalCatalogAsync:(void (^)(NSArray<MintBoxEntry *> *entries))completion {
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSArray<MintBoxEntry *> *entries = [self loadLocalCatalog];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (completion) completion(entries);
+        });
+    });
 }
 
 + (void)fetchRemoteCatalogWithCompletion:(void (^)(NSArray<MintBoxEntry *> * _Nullable entries, NSString * _Nullable errorMsg))completion {
@@ -169,8 +192,8 @@ static NSInteger MBVersionWeight(NSString *ver) {
     }
 
     NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
-    cfg.timeoutIntervalForRequest = 15.0;
-    cfg.timeoutIntervalForResource = 25.0;
+    cfg.timeoutIntervalForRequest = 18.0;
+    cfg.timeoutIntervalForResource = 45.0;
     NSURLSession *session = [NSURLSession sessionWithConfiguration:cfg
                                                           delegate:[MintBoxLegacyTLSDelegate shared]
                                                      delegateQueue:nil];

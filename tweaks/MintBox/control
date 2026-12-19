@@ -1,6 +1,6 @@
 Package: com.cocxace.mintbox
 Name: MintBox 95
-Version: 1.4.0
+Version: 1.5.0
 Architecture: iphoneos-arm
 Description: Retro 90s green IPA store & 1-click installer for legacy iPhones (iOS 10.3.3-12.5.8). Browse curated open-source apps, retro games, emulators & modern app ports for old iPhones with artwork previews, live download progress, custom IPA URL support, and 1-click install via AppSync Unified.
 Maintainer: cocxace <@cocxace>
