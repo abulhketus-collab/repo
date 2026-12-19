@@ -3,6 +3,7 @@
 #import <dirent.h>
 #import <fcntl.h>
 #import <objc/message.h>
+#import <signal.h>
 #import <spawn.h>
 #import <sys/stat.h>
 #import <sys/wait.h>
@@ -208,31 +209,37 @@ static int MBDoInstall(NSString *ipaPath, NSString *fallbackBid) {
         return 2;
     }
 
-    // Tier 1: Standard AppSync Unified via LSApplicationWorkspace (exact Karen appinst protocol)
-    NSString *lsErr = nil;
-    if (MBTryLSInstallIPA(ipaPath, bid, &lsErr)) {
-        printf("OK:APPSYNC:%s\n", [(bid ?: @"") UTF8String]);
-        return 0;
-    }
+    // Apps requiring unsandboxed /Applications placement (e.g. BootMode 95 for root recovery helper access)
+    BOOL needsUnsandboxed = [info[@"MintBoxUnsandboxed"] respondsToSelector:@selector(boolValue)]
+                         && [info[@"MintBoxUnsandboxed"] boolValue];
 
-    // Tier 2: If AppSync Unified dylib exists on disk and we have root, refresh installd once and retry
-    BOOL hasAppSyncDylib = [fm fileExistsAtPath:@"/Library/MobileSubstrate/DynamicLibraries/AppSyncUnified-installd.dylib"] ||
-                           [fm fileExistsAtPath:@"/usr/lib/TweakInject/AppSyncUnified-installd.dylib"];
-    if (hasAppSyncDylib && geteuid() == 0) {
-        if (access("/usr/bin/asu_inject", X_OK) == 0) {
-            char *argvAsu[] = { (char *)"asu_inject", NULL };
-            MBRunCmdWait("/usr/bin/asu_inject", argvAsu, NO);
-        } else if (access("/usr/bin/killall", X_OK) == 0) {
-            char *argvKill[] = { (char *)"killall", (char *)"-9", (char *)"installd", NULL };
-            MBRunCmdWait("/usr/bin/killall", argvKill, NO);
-        }
-        sleep(1);
-        NSString *lsErr2 = nil;
-        if (MBTryLSInstallIPA(ipaPath, bid, &lsErr2)) {
-            printf("OK:APPSYNC_REFRESH:%s\n", [(bid ?: @"") UTF8String]);
+    NSString *lsErr = nil;
+    if (!(needsUnsandboxed && geteuid() == 0)) {
+        // Tier 1: Standard AppSync Unified via LSApplicationWorkspace (exact Karen appinst protocol)
+        if (MBTryLSInstallIPA(ipaPath, bid, &lsErr)) {
+            printf("OK:APPSYNC:%s\n", [(bid ?: @"") UTF8String]);
             return 0;
         }
-        if (lsErr2.length) lsErr = lsErr2;
+
+        // Tier 2: If AppSync Unified dylib exists on disk and we have root, refresh installd once and retry
+        BOOL hasAppSyncDylib = [fm fileExistsAtPath:@"/Library/MobileSubstrate/DynamicLibraries/AppSyncUnified-installd.dylib"] ||
+                               [fm fileExistsAtPath:@"/usr/lib/TweakInject/AppSyncUnified-installd.dylib"];
+        if (hasAppSyncDylib && geteuid() == 0) {
+            if (access("/usr/bin/asu_inject", X_OK) == 0) {
+                char *argvAsu[] = { (char *)"asu_inject", NULL };
+                MBRunCmdWait("/usr/bin/asu_inject", argvAsu, NO);
+            } else if (access("/usr/bin/killall", X_OK) == 0) {
+                char *argvKill[] = { (char *)"killall", (char *)"-9", (char *)"installd", NULL };
+                MBRunCmdWait("/usr/bin/killall", argvKill, NO);
+            }
+            sleep(1);
+            NSString *lsErr2 = nil;
+            if (MBTryLSInstallIPA(ipaPath, bid, &lsErr2)) {
+                printf("OK:APPSYNC_REFRESH:%s\n", [(bid ?: @"") UTF8String]);
+                return 0;
+            }
+            if (lsErr2.length) lsErr = lsErr2;
+        }
     }
 
     // Tier 3: Direct Jailbreak Install Fallback into /Applications/<App>.app + uicache
@@ -344,24 +351,167 @@ static int MBDoUninstall(NSString *bundleId) {
     return 1;
 }
 
+static int MBRunCmdCapture(const char *path, char *const argv[], NSString **outStr) {
+    if (access(path, X_OK) != 0) return -1;
+    int pfd[2] = { -1, -1 };
+    if (pipe(pfd) != 0) return -1;
+    pid_t pid = fork();
+    if (pid < 0) { close(pfd[0]); close(pfd[1]); return -1; }
+    if (pid == 0) {
+        close(pfd[0]);
+        dup2(pfd[1], STDOUT_FILENO);
+        dup2(pfd[1], STDERR_FILENO);
+        close(pfd[1]);
+        execve(path, argv, environ);
+        _exit(127);
+    }
+    close(pfd[1]);
+    NSMutableData *buf = [NSMutableData data];
+    char chunk[256];
+    ssize_t n = 0;
+    while ((n = read(pfd[0], chunk, sizeof(chunk))) > 0) {
+        [buf appendBytes:chunk length:(NSUInteger)n];
+    }
+    close(pfd[0]);
+    int status = 0;
+    waitpid(pid, &status, 0);
+    if (outStr) {
+        NSString *s = [[NSString alloc] initWithData:buf encoding:NSUTF8StringEncoding];
+        *outStr = [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static NSString *MBReadAutoBootNVRAM(void) {
+    NSString *out = nil;
+    char *argv[] = { (char *)"nvram", (char *)"auto-boot", NULL };
+    int rc = MBRunCmdCapture("/usr/sbin/nvram", argv, &out);
+    if (rc == 0 && out.length) {
+        if ([out rangeOfString:@"false" options:NSCaseInsensitiveSearch].location != NSNotFound) return @"false";
+        if ([out rangeOfString:@"true" options:NSCaseInsensitiveSearch].location != NSNotFound) return @"true";
+    }
+    return @"true(default)";
+}
+
+static void MBTriggerSystemReboot(void) {
+    sync();
+    usleep(300000);
+    if (access("/sbin/reboot", X_OK) == 0) {
+        char *argvR[] = { (char *)"reboot", NULL };
+        MBRunCmdWait("/sbin/reboot", argvR, NO);
+    }
+    if (access("/usr/sbin/reboot", X_OK) == 0) {
+        char *argvR2[] = { (char *)"reboot", NULL };
+        MBRunCmdWait("/usr/sbin/reboot", argvR2, NO);
+    }
+    kill(1, SIGTERM);
+}
+
+static int MBDoReadNVRAM(void) {
+    if (geteuid() != 0) { printf("ERR:NO_ROOT\n"); return 1; }
+    NSString *ab = MBReadAutoBootNVRAM();
+    printf("OK:NVRAM:auto-boot=%s\n", [ab UTF8String]);
+    return 0;
+}
+
+static int MBDoEnterRecovery(void) {
+    if (geteuid() != 0) { printf("ERR:NO_ROOT\n"); return 1; }
+    if (access("/usr/sbin/nvram", X_OK) != 0) { printf("ERR:NO_NVRAM_BIN\n"); return 1; }
+    char *argvSet[] = { (char *)"nvram", (char *)"auto-boot=false", NULL };
+    NSString *setOut = nil;
+    int rc = MBRunCmdCapture("/usr/sbin/nvram", argvSet, &setOut);
+    NSString *verify = MBReadAutoBootNVRAM();
+    if (rc != 0 || ![verify isEqualToString:@"false"]) {
+        printf("ERR:NVRAM_SET_FAILED:%s\n", [(setOut.length ? setOut : verify) UTF8String]);
+        return 1;
+    }
+    printf("OK:RECOVERY_REBOOTING\n");
+    fflush(stdout);
+    MBTriggerSystemReboot();
+    return 0;
+}
+
+static int MBDoClearRecovery(void) {
+    if (geteuid() != 0) { printf("ERR:NO_ROOT\n"); return 1; }
+    if (access("/usr/sbin/nvram", X_OK) != 0) { printf("ERR:NO_NVRAM_BIN\n"); return 1; }
+    char *argvSet[] = { (char *)"nvram", (char *)"auto-boot=true", NULL };
+    NSString *setOut = nil;
+    int rc = MBRunCmdCapture("/usr/sbin/nvram", argvSet, &setOut);
+    if (rc != 0) {
+        printf("ERR:NVRAM_CLEAR_FAILED:%s\n", [(setOut ?: @"err") UTF8String]);
+        return 1;
+    }
+    printf("OK:AUTO_BOOT_TRUE\n");
+    return 0;
+}
+
+static int MBDoReboot(void) {
+    if (geteuid() != 0) { printf("ERR:NO_ROOT\n"); return 1; }
+    printf("OK:REBOOTING\n");
+    fflush(stdout);
+    MBTriggerSystemReboot();
+    return 0;
+}
+
+static int MBDoRespring(void) {
+    if (geteuid() != 0) { printf("ERR:NO_ROOT\n"); return 1; }
+    printf("OK:RESPRING\n");
+    fflush(stdout);
+    usleep(150000);
+    if (access("/usr/bin/killall", X_OK) == 0) {
+        char *argvB[] = { (char *)"killall", (char *)"-9", (char *)"backboardd", NULL };
+        if (MBRunCmdWait("/usr/bin/killall", argvB, NO) != 0) {
+            char *argvS[] = { (char *)"killall", (char *)"-9", (char *)"SpringBoard", NULL };
+            MBRunCmdWait("/usr/bin/killall", argvS, NO);
+        }
+    }
+    return 0;
+}
+
+static int MBDoSafeMode(void) {
+    if (geteuid() != 0) { printf("ERR:NO_ROOT\n"); return 1; }
+    printf("OK:SAFEMODE\n");
+    fflush(stdout);
+    usleep(150000);
+    if (access("/usr/bin/killall", X_OK) == 0) {
+        char *argvS[] = { (char *)"killall", (char *)"-SEGV", (char *)"SpringBoard", NULL };
+        MBRunCmdWait("/usr/bin/killall", argvS, NO);
+    }
+    return 0;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (geteuid() == 0) {
             setuid(0);
             setgid(0);
         }
-        if (argc < 3) {
+        if (argc < 2) {
             printf("ERR:USAGE\n");
             return 1;
         }
         NSString *cmd = [NSString stringWithUTF8String:argv[1]];
         if ([cmd isEqualToString:@"install"]) {
+            if (argc < 3) { printf("ERR:USAGE\n"); return 1; }
             NSString *ipaPath = [NSString stringWithUTF8String:argv[2]];
             NSString *bid = (argc >= 4) ? [NSString stringWithUTF8String:argv[3]] : @"";
             return MBDoInstall(ipaPath, bid);
         } else if ([cmd isEqualToString:@"uninstall"]) {
+            if (argc < 3) { printf("ERR:USAGE\n"); return 1; }
             NSString *bid = [NSString stringWithUTF8String:argv[2]];
             return MBDoUninstall(bid);
+        } else if ([cmd isEqualToString:@"read-nvram"]) {
+            return MBDoReadNVRAM();
+        } else if ([cmd isEqualToString:@"recovery"]) {
+            return MBDoEnterRecovery();
+        } else if ([cmd isEqualToString:@"clear-recovery"]) {
+            return MBDoClearRecovery();
+        } else if ([cmd isEqualToString:@"reboot"]) {
+            return MBDoReboot();
+        } else if ([cmd isEqualToString:@"respring"]) {
+            return MBDoRespring();
+        } else if ([cmd isEqualToString:@"safemode"]) {
+            return MBDoSafeMode();
         }
         printf("ERR:UNKNOWN_CMD\n");
         return 1;

@@ -1333,7 +1333,7 @@ static UIFont *MBMono(CGFloat size) {
         s->_allEntries = entries ?: @[];
         [s refreshInstalledMapAndFilter:YES];
         [s syncRemoteCatalogSilent:YES];
-        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.9.0 opened (localApps=%lu appSync=%d ios=%@)",
+        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.10.0 opened (localApps=%lu appSync=%d ios=%@)",
                    (unsigned long)s->_allEntries.count,
                    (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
                    [[UIDevice currentDevice] systemVersion]);
@@ -1399,13 +1399,13 @@ static UIFont *MBMono(CGFloat size) {
     _logoLabel = [[UILabel alloc] init];
     _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
     _logoLabel.textColor = [UIColor whiteColor];
-    _logoLabel.text = @"✦ MINTBOX '95 v1.9";
+    _logoLabel.text = @"✦ MINTBOX '95 v1.10";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
     _subHeaderLabel.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold];
     _subHeaderLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.90];
-    _subHeaderLabel.text = @"LEGACY APP STORE · 4686 APPS · TURBO DL";
+    _subHeaderLabel.text = @"LEGACY APP STORE · 4687 APPS · TURBO DL";
     [_headerView addSubview:_subHeaderLabel];
 
     _addURLBtn = [[MBGlossButton alloc] initWithTitle:@"+IPA"];

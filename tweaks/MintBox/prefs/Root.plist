@@ -41,7 +41,7 @@
 		<dict>
 			<key>cell</key><string>PSGroupCell</string>
 			<key>footerAlignment</key><integer>1</integer>
-			<key>footerText</key><string>MintBox 95 v1.9.0 by @cocxace - Legacy App Store (4686 Apps, Multi-Stream Turbo Downloader, Installed Tab &amp; Updates).</string>
+			<key>footerText</key><string>MintBox 95 v1.10.0 by @cocxace - Legacy App Store (4687 Apps, BootMode 95 Recovery/DFU, Turbo DL &amp; Installed Tab).</string>
 		</dict>
 	</array>
 	<key>title</key><string>MintBox 95</string>

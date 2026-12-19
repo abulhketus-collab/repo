@@ -6,7 +6,7 @@
 #import <time.h>
 
 static NSString * const kMintBoxDefaultCatalogURL = @"https://abulhketus-collab.github.io/repo/store/catalog.json";
-static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v9.json";
+static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v10.json";
 static NSString * const kMintBoxMZPrefix  = @"https://is1-ssl.mzstatic.com/image/thumb/";
 
 static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
