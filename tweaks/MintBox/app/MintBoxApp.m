@@ -731,19 +731,20 @@ static UIFont *MBMono(CGFloat size) {
         _artView = [[UIImageView alloc] init];
         _artView.contentMode = UIViewContentModeScaleAspectFill;
         _artView.clipsToBounds = YES;
-        _artView.layer.cornerRadius = 12.0;
-        _artView.layer.borderWidth = 1.4;
-        _artView.layer.borderColor = MBMintBorder().CGColor;
+        _artView.layer.cornerRadius = 13.5;
+        _artView.layer.borderWidth = 0.8;
+        _artView.layer.borderColor = [UIColor colorWithRed:0.18 green:0.54 blue:0.34 alpha:0.28].CGColor;
         _artView.backgroundColor = [UIColor whiteColor];
         [_card addSubview:_artView];
 
         _nameLabel = [[UILabel alloc] init];
         _nameLabel.font = [UIFont boldSystemFontOfSize:14.0];
         _nameLabel.textColor = MBTextDark();
+        _nameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [_card addSubview:_nameLabel];
 
         _badgeLabel = [[UILabel alloc] init];
-        _badgeLabel.font = [UIFont boldSystemFontOfSize:9.0];
+        _badgeLabel.font = [UIFont boldSystemFontOfSize:8.5];
         _badgeLabel.textColor = [UIColor whiteColor];
         _badgeLabel.backgroundColor = MBGreenMain();
         _badgeLabel.textAlignment = NSTextAlignmentCenter;
@@ -752,21 +753,28 @@ static UIFont *MBMono(CGFloat size) {
         [_card addSubview:_badgeLabel];
 
         _subLabel = [[UILabel alloc] init];
-        _subLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightRegular];
+        _subLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightRegular];
         _subLabel.textColor = MBTextSoft();
         _subLabel.numberOfLines = 2;
+        _subLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [_card addSubview:_subLabel];
 
         _metaLabel = [[UILabel alloc] init];
         _metaLabel.font = MBMono(9.5);
         _metaLabel.textColor = MBGreenDeep();
+        _metaLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [_card addSubview:_metaLabel];
 
         _arrowLabel = [[UILabel alloc] init];
-        _arrowLabel.font = [UIFont boldSystemFontOfSize:14.0];
-        _arrowLabel.textColor = MBGreenMain();
+        _arrowLabel.font = [UIFont boldSystemFontOfSize:9.5];
+        _arrowLabel.textColor = MBGreenDeep();
+        _arrowLabel.backgroundColor = MBMintSoftBg();
         _arrowLabel.textAlignment = NSTextAlignmentCenter;
-        _arrowLabel.text = @"›";
+        _arrowLabel.layer.cornerRadius = 11.0;
+        _arrowLabel.layer.borderWidth = 1.0;
+        _arrowLabel.layer.borderColor = MBMintBorder().CGColor;
+        _arrowLabel.clipsToBounds = YES;
+        _arrowLabel.text = @"СКАЧАТЬ";
         [_card addSubview:_arrowLabel];
     }
     return self;
@@ -776,22 +784,26 @@ static UIFont *MBMono(CGFloat size) {
     [super layoutSubviews];
     CGFloat W = self.contentView.bounds.size.width;
     CGFloat H = self.contentView.bounds.size.height;
-    _card.frame = CGRectMake(10, 4, W - 20, H - 8);
+    _card.frame = CGRectMake(8, 3.5, W - 16, H - 7);
 
     CGFloat cw = _card.bounds.size.width;
     CGFloat ch = _card.bounds.size.height;
-    _artView.frame = CGRectMake(10, (ch - 58.0) / 2.0, 58.0, 58.0);
 
-    CGFloat tx = 78.0;
-    CGFloat arrowW = 18.0;
-    CGFloat rightEdge = cw - arrowW - 8.0;
+    // Column 1: Pixel-aligned 60x60 authentic iOS App Store icon
+    _artView.frame = CGRectMake(9, (ch - 60.0) / 2.0, 60.0, 60.0);
 
-    CGFloat badgeW = 58.0;
-    _badgeLabel.frame = CGRectMake(rightEdge - badgeW, 10, badgeW, 17);
-    _nameLabel.frame = CGRectMake(tx, 9, MAX(60.0, rightEdge - badgeW - tx - 6.0), 18);
-    _subLabel.frame = CGRectMake(tx, 28, MAX(80.0, rightEdge - tx), 30);
-    _metaLabel.frame = CGRectMake(tx, 60, MAX(80.0, rightEdge - tx), 14);
-    _arrowLabel.frame = CGRectMake(cw - arrowW - 4, 0, arrowW, ch);
+    // Column 3: Ruler-straight right column (64pt wide: category pill + GET/OPEN button)
+    CGFloat rightW = 64.0;
+    CGFloat rx = cw - rightW - 8.0;
+    _badgeLabel.frame = CGRectMake(rx, 13.0, rightW, 18.0);
+    _arrowLabel.frame = CGRectMake(rx, 37.0, rightW, 24.0);
+
+    // Column 2: Clean middle column strictly aligned between icon & right action column
+    CGFloat tx = 79.0;
+    CGFloat tw = MAX(80.0, rx - tx - 8.0);
+    _nameLabel.frame = CGRectMake(tx, 9.0, tw, 18.0);
+    _subLabel.frame = CGRectMake(tx, 28.0, tw, 28.0);
+    _metaLabel.frame = CGRectMake(tx, 58.0, tw, 13.0);
 }
 
 @end
@@ -856,7 +868,7 @@ static UIFont *MBMono(CGFloat size) {
         s->_allEntries = entries ?: @[];
         [s applyFilter];
         [s syncRemoteCatalogSilent:YES];
-        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.5.0 opened (localApps=%lu appSync=%d ios=%@)",
+        CocxaceLog(@"MintBox", @"info", @"app_open", @"MintBox 95 v1.6.0 opened (localApps=%lu appSync=%d ios=%@)",
                    (unsigned long)s->_allEntries.count,
                    (int)[MintBoxCatalog isAppSyncUnifiedInstalled],
                    [[UIDevice currentDevice] systemVersion]);
@@ -890,7 +902,7 @@ static UIFont *MBMono(CGFloat size) {
     _logoLabel = [[UILabel alloc] init];
     _logoLabel.font = [UIFont boldSystemFontOfSize:17.0];
     _logoLabel.textColor = [UIColor whiteColor];
-    _logoLabel.text = @"✦ MINTBOX '95 v1.5";
+    _logoLabel.text = @"✦ MINTBOX '95 v1.6";
     [_headerView addSubview:_logoLabel];
 
     _subHeaderLabel = [[UILabel alloc] init];
@@ -976,7 +988,7 @@ static UIFont *MBMono(CGFloat size) {
     _tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     _tableView.dataSource = self;
     _tableView.delegate = self;
-    _tableView.rowHeight = 86.0;
+    _tableView.rowHeight = 84.0;
     _tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     [self.view addSubview:_tableView];
 
@@ -1265,18 +1277,30 @@ static UIFont *MBMono(CGFloat size) {
     BOOL inst = [MintBoxCatalog isAppInstalledWithBundleId:e.bundleId];
     BOOL compat = [e isCompatibleWithCurrentIOS];
     if (inst) {
-        cell.badgeLabel.text = @"УСТАН.";
+        cell.badgeLabel.text = @"✓ ЕСТЬ";
         cell.badgeLabel.backgroundColor = [UIColor colorWithRed:0.10 green:0.52 blue:0.78 alpha:1.0];
+        cell.arrowLabel.text = @"ОТКРЫТЬ";
+        cell.arrowLabel.backgroundColor = MBGreenMain();
+        cell.arrowLabel.textColor = [UIColor whiteColor];
     } else if (!compat) {
         cell.badgeLabel.text = [NSString stringWithFormat:@"iOS %@+", e.minIOS];
         cell.badgeLabel.backgroundColor = [UIColor colorWithRed:0.86 green:0.58 blue:0.12 alpha:1.0];
+        cell.arrowLabel.text = @"СКАЧАТЬ";
+        cell.arrowLabel.backgroundColor = MBMintSoftBg();
+        cell.arrowLabel.textColor = MBGreenDeep();
     } else {
-        cell.badgeLabel.text = e.categoryBadge;
+        NSString *ruCat = e.isModernPort ? @"ПОРТ"
+            : ([e.category isEqualToString:@"games"] ? @"ИГРА"
+               : ([e.category isEqualToString:@"social"] ? @"ВЕБ/СОЦ" : @"УТИЛИТА"));
+        cell.badgeLabel.text = ruCat;
         cell.badgeLabel.backgroundColor = [MintBoxArt colorFromHex:e.accentHex fallback:MBGreenMain()];
+        cell.arrowLabel.text = @"СКАЧАТЬ";
+        cell.arrowLabel.backgroundColor = MBMintSoftBg();
+        cell.arrowLabel.textColor = MBGreenDeep();
     }
 
-    cell.metaLabel.text = [NSString stringWithFormat:@"v%@ · iOS %@%@ · %@%@",
-                           e.version, e.minIOS, compat ? @" ✓" : @"+", e.sizeText, e.isModernPort ? @" · ★ ПОРТ" : @""];
+    cell.metaLabel.text = [NSString stringWithFormat:@"v%@ · iOS %@%@ · %@",
+                           e.version, e.minIOS, compat ? @" ✓" : @"+", e.sizeText];
 
     __weak MintBoxAppCell *weakCell = cell;
     NSString *expectedId = e.entryId;

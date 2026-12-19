@@ -7,8 +7,41 @@
 + (NSCache<NSString *, UIImage *> *)memCache {
     static NSCache *c = nil;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ c = [[NSCache alloc] init]; c.countLimit = 96; });
+    dispatch_once(&once, ^{
+        c = [[NSCache alloc] init];
+        c.countLimit = 140;
+    });
     return c;
+}
+
++ (NSURLSession *)iconSession {
+    static NSURLSession *s = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration defaultSessionConfiguration];
+        cfg.timeoutIntervalForRequest = 10.0;
+        cfg.timeoutIntervalForResource = 16.0;
+        cfg.HTTPMaximumConnectionsPerHost = 5;
+        cfg.URLCache = nil;
+        s = [NSURLSession sessionWithConfiguration:cfg
+                                          delegate:[MintBoxLegacyTLSDelegate shared]
+                                     delegateQueue:nil];
+    });
+    return s;
+}
+
++ (NSMutableDictionary<NSString *, NSMutableArray *> *)inFlightMap {
+    static NSMutableDictionary *d = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ d = [NSMutableDictionary dictionary]; });
+    return d;
+}
+
++ (NSMutableSet<NSString *> *)failedKeys {
+    static NSMutableSet *s = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ s = [NSMutableSet set]; });
+    return s;
 }
 
 + (UIColor *)colorFromHex:(NSString *)hex fallback:(UIColor *)fallback {
@@ -23,56 +56,36 @@
                            alpha:1.0];
 }
 
++ (UIImage *)scaleSquareIcon:(UIImage *)img {
+    if (!img) return nil;
+    CGSize target = CGSizeMake(120.0, 120.0);
+    UIGraphicsBeginImageContextWithOptions(target, YES, 1.0);
+    [[UIColor whiteColor] setFill];
+    UIRectFill(CGRectMake(0, 0, target.width, target.height));
+    [img drawInRect:CGRectMake(0, 0, target.width, target.height)];
+    UIImage *scaled = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    return scaled ?: img;
+}
+
+// Clean, subtle minimal placeholder shown briefly while the real original icon loads
 + (UIImage *)retroFallbackIconForEntry:(MintBoxEntry *)entry {
-    CGSize sz = CGSizeMake(128.0, 128.0);
+    CGSize sz = CGSizeMake(120.0, 120.0);
     UIGraphicsBeginImageContextWithOptions(sz, YES, 1.0);
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
 
-    UIColor *accent = [self colorFromHex:entry.accentHex fallback:[UIColor colorWithRed:0.14 green:0.68 blue:0.39 alpha:1.0]];
+    UIColor *accent = [self colorFromHex:entry.accentHex fallback:[UIColor colorWithRed:0.14 green:0.66 blue:0.38 alpha:1.0]];
     NSArray *bgColors = @[
-        (__bridge id)[UIColor colorWithRed:0.97 green:1.00 blue:0.98 alpha:1.0].CGColor,
-        (__bridge id)[UIColor colorWithRed:0.84 green:0.96 blue:0.89 alpha:1.0].CGColor
+        (__bridge id)[UIColor colorWithRed:0.96 green:0.99 blue:0.97 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.86 green:0.95 blue:0.90 alpha:1.0].CGColor
     ];
     CGGradientRef bgGrad = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)bgColors, NULL);
     CGContextDrawLinearGradient(ctx, bgGrad, CGPointMake(0, 0), CGPointMake(0, sz.height), 0);
     CGGradientRelease(bgGrad);
-
-    // Soft pastel aura glow behind medallion
-    NSArray *aura = @[ (__bridge id)[accent colorWithAlphaComponent:0.30].CGColor,
-                       (__bridge id)[accent colorWithAlphaComponent:0.0].CGColor ];
-    CGGradientRef ag = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)aura, NULL);
-    CGContextDrawRadialGradient(ctx, ag, CGPointMake(64, 52), 8, CGPointMake(64, 52), 56, 0);
-    CGGradientRelease(ag);
-
-    // Glossy 3D soapy medallion circle
-    CGRect medRect = CGRectMake(24, 12, 80, 80);
-    CGContextSaveGState(ctx);
-    [[UIBezierPath bezierPathWithOvalInRect:medRect] addClip];
-    NSArray *medColors = @[
-        (__bridge id)[accent colorWithAlphaComponent:0.88].CGColor,
-        (__bridge id)accent.CGColor
-    ];
-    CGGradientRef mg = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)medColors, NULL);
-    CGContextDrawLinearGradient(ctx, mg, CGPointMake(24, 12), CGPointMake(104, 92), 0);
-    CGGradientRelease(mg);
-
-    // Bubble top specular highlight inside medallion
-    NSArray *spec = @[ (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.62].CGColor,
-                       (__bridge id)[UIColor colorWithWhite:1.0 alpha:0.04].CGColor ];
-    CGGradientRef sg = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)spec, NULL);
-    CGContextDrawLinearGradient(ctx, sg, CGPointMake(64, 12), CGPointMake(64, 54), 0);
-    CGGradientRelease(sg);
-    CGContextRestoreGState(ctx);
-
-    [[UIColor colorWithWhite:1.0 alpha:0.85] setStroke];
-    UIBezierPath *medBorder = [UIBezierPath bezierPathWithOvalInRect:medRect];
-    medBorder.lineWidth = 2.5;
-    [medBorder stroke];
     CGColorSpaceRelease(cs);
 
-    // Build crisp 2-letter monogram from words (e.g. "Google Chrome" -> "GC", "Minecraft" -> "MI")
-    NSString *letters = @"MB";
+    NSString *letters = @"APP";
     NSArray<NSString *> *words = [[entry.name ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] componentsSeparatedByString:@" "];
     NSMutableArray<NSString *> *nonEmpty = [NSMutableArray array];
     for (NSString *w in words) { if (w.length > 0) [nonEmpty addObject:w]; }
@@ -88,83 +101,162 @@
     ps.alignment = NSTextAlignmentCenter;
     NSDictionary *attrs = @{
         NSFontAttributeName : [UIFont boldSystemFontOfSize:34.0],
-        NSForegroundColorAttributeName : [UIColor whiteColor],
+        NSForegroundColorAttributeName : accent,
         NSParagraphStyleAttributeName : ps
     };
-    [letters drawInRect:CGRectMake(24, 31, 80, 44) withAttributes:attrs];
-
-    // Soft emerald/accent pill tag at bottom
-    [accent setFill];
-    UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(14, 96, sz.width - 28, 22) cornerRadius:11];
-    [pill fill];
-    NSDictionary *subAttrs = @{
-        NSFontAttributeName : [UIFont boldSystemFontOfSize:10.5],
-        NSForegroundColorAttributeName : [UIColor whiteColor],
-        NSParagraphStyleAttributeName : ps
-    };
-    [(entry.categoryBadge ?: @"IPA") drawInRect:CGRectMake(14, 100, sz.width - 28, 15) withAttributes:subAttrs];
+    [letters drawInRect:CGRectMake(0, 38, sz.width, 44) withAttributes:attrs];
 
     UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
     return img;
 }
 
++ (NSString *)diskPathForKey:(NSString *)key {
+    NSArray<NSString *> *dirs = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
+    NSString *base = dirs.firstObject ?: NSTemporaryDirectory();
+    NSString *safe = [[key componentsSeparatedByCharactersInSet:[[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@"_"];
+    if (!safe.length) safe = @"icon";
+    return [base stringByAppendingPathComponent:[NSString stringWithFormat:@"mb4_ico_%@.jpg", safe]];
+}
+
++ (NSString *)cleanSearchTermForName:(NSString *)name {
+    if (!name.length) return @"";
+    NSString *s = name;
+    NSRange paren = [s rangeOfString:@"("];
+    if (paren.location != NSNotFound && paren.location > 2) {
+        s = [s substringToIndex:paren.location];
+    }
+    return [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
+
++ (void)finishKey:(NSString *)key image:(nullable UIImage *)img diskPath:(NSString *)diskPath {
+    if (img) {
+        UIImage *scaled = [self scaleSquareIcon:img];
+        if (scaled) {
+            [[self memCache] setObject:scaled forKey:key];
+            NSData *jpg = UIImageJPEGRepresentation(scaled, 0.85);
+            if (jpg.length > 100) [jpg writeToFile:diskPath atomically:YES];
+            img = scaled;
+        }
+    }
+    NSArray *cbs = nil;
+    @synchronized ([self inFlightMap]) {
+        cbs = [[self inFlightMap][key] copy];
+        [[self inFlightMap] removeObjectForKey:key];
+        if (!img) [[self failedKeys] addObject:key];
+    }
+    if (img && cbs.count > 0) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            for (void (^block)(UIImage *) in cbs) block(img);
+        });
+    }
+}
+
++ (void)tryITunesSearchFallbackForEntry:(MintBoxEntry *)entry key:(NSString *)key diskPath:(NSString *)diskPath {
+    NSString *term = [self cleanSearchTermForName:entry.name];
+    if (term.length < 2) {
+        [self finishKey:key image:nil diskPath:diskPath];
+        return;
+    }
+    NSString *enc = [term stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]];
+    NSURL *u = [NSURL URLWithString:[NSString stringWithFormat:@"https://itunes.apple.com/search?term=%@&entity=software&limit=1", enc]];
+    if (!u) { [self finishKey:key image:nil diskPath:diskPath]; return; }
+
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:u];
+    [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X)" forHTTPHeaderField:@"User-Agent"];
+    [[[self iconSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        NSString *artURL = nil;
+        if (!err && data.length > 40) {
+            NSDictionary *j = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            NSArray *res = [j isKindOfClass:[NSDictionary class]] ? j[@"results"] : nil;
+            if ([res isKindOfClass:[NSArray class]] && res.count > 0) {
+                NSDictionary *first = res[0];
+                artURL = first[@"artworkUrl100"] ?: first[@"artworkUrl60"];
+            }
+        }
+        if ([artURL isKindOfClass:[NSString class]] && artURL.length > 10) {
+            NSMutableURLRequest *ireq = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:artURL]];
+            [ireq setValue:@"Mozilla/5.0" forHTTPHeaderField:@"User-Agent"];
+            [[[self iconSession] dataTaskWithRequest:ireq completionHandler:^(NSData *idata, NSURLResponse *iresp, NSError *ierr) {
+                UIImage *img = (!ierr && idata.length > 100) ? [UIImage imageWithData:idata] : nil;
+                [self finishKey:key image:img diskPath:diskPath];
+            }] resume];
+        } else {
+            [self finishKey:key image:nil diskPath:diskPath];
+        }
+    }] resume];
+}
+
 + (UIImage *)iconForEntry:(MintBoxEntry *)entry completion:(nullable void (^)(UIImage *image))completion {
     if (!entry) return nil;
     NSCache *cache = [self memCache];
     NSString *key = entry.entryId ?: entry.name;
+
+    // 1. Memory cache (instant 0ms)
     UIImage *cached = [cache objectForKey:key];
     if (cached) return cached;
 
-    // 1. Check bundled PNG asset inside MintBox.app
-    if (entry.iconName.length) {
-        NSString *p = [[NSBundle mainBundle] pathForResource:entry.iconName ofType:@"png"];
-        if (p.length) {
-            UIImage *local = [UIImage imageWithContentsOfFile:p];
-            if (local) {
-                [cache setObject:local forKey:key];
-                return local;
-            }
-        }
-    }
-
-    // 2. Check disk cache
-    NSArray<NSString *> *dirs = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES);
-    NSString *diskPath = [(dirs.firstObject ?: NSTemporaryDirectory()) stringByAppendingPathComponent:
-                          [NSString stringWithFormat:@"mb2_ico_%@.png", key]];
+    // 2. Disk cache (real previously downloaded App Store / iTunesArtwork icon)
+    NSString *diskPath = [self diskPathForKey:key];
     UIImage *diskImg = [UIImage imageWithContentsOfFile:diskPath];
     if (diskImg) {
         [cache setObject:diskImg forKey:key];
         return diskImg;
     }
 
-    UIImage *fallback = [self retroFallbackIconForEntry:entry];
+    // Determine temporary placeholder while real icon fetches (or fallback for original homebrew games)
+    UIImage *placeholder = nil;
+    if (entry.iconName.length) {
+        NSString *p = [[NSBundle mainBundle] pathForResource:entry.iconName ofType:@"png"];
+        if (p.length) placeholder = [UIImage imageWithContentsOfFile:p];
+    }
+    if (!placeholder) {
+        placeholder = [self retroFallbackIconForEntry:entry];
+    }
 
-    // 3. Async fetch remote iconURL using iOS 10.3.3 legacy TLS delegate
-    if (entry.iconURL.length && completion) {
-        NSURL *url = [NSURL URLWithString:entry.iconURL];
-        if (url) {
-            NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration defaultSessionConfiguration];
-            cfg.timeoutIntervalForRequest = 12.0;
-            NSURLSession *s = [NSURLSession sessionWithConfiguration:cfg
-                                                            delegate:[MintBoxLegacyTLSDelegate shared]
-                                                       delegateQueue:nil];
-            [[s dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
-                [s finishTasksAndInvalidate];
-                if (data.length > 64) {
-                    UIImage *remote = [UIImage imageWithData:data];
-                    if (remote) {
-                        [data writeToFile:diskPath atomically:YES];
-                        [cache setObject:remote forKey:key];
-                        dispatch_async(dispatch_get_main_queue(), ^{
-                            completion(remote);
-                        });
-                    }
+    // 3. Always prioritize REAL iconURL (Apple mzstatic / archive.org iTunesArtwork) + auto iTunes Search fallback!
+    BOOL shouldFetchRemote = (entry.iconURL.length > 0) || (entry.iconName.length == 0);
+    if (shouldFetchRemote && completion) {
+        BOOL alreadyFailed = NO;
+        BOOL alreadyInFlight = NO;
+        @synchronized ([self inFlightMap]) {
+            alreadyFailed = [[self failedKeys] containsObject:key];
+            if (!alreadyFailed) {
+                NSMutableArray *list = [self inFlightMap][key];
+                if (list) {
+                    [list addObject:[completion copy]];
+                    alreadyInFlight = YES;
+                } else {
+                    [self inFlightMap][key] = [NSMutableArray arrayWithObject:[completion copy]];
                 }
-            }] resume];
+            }
+        }
+        if (!alreadyFailed && !alreadyInFlight) {
+            if (entry.iconURL.length > 0) {
+                NSURL *url = [NSURL URLWithString:entry.iconURL];
+                if (url) {
+                    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+                    [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X)" forHTTPHeaderField:@"User-Agent"];
+                    [[[self iconSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+                        NSHTTPURLResponse *hr = [resp isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)resp : nil;
+                        UIImage *remote = (!err && data.length > 100 && (!hr || (hr.statusCode >= 200 && hr.statusCode < 300)))
+                            ? [UIImage imageWithData:data] : nil;
+                        if (remote) {
+                            [self finishKey:key image:remote diskPath:diskPath];
+                        } else {
+                            // Automatic live iTunes App Store search fallback if archive iTunesArtwork was absent!
+                            [self tryITunesSearchFallbackForEntry:entry key:key diskPath:diskPath];
+                        }
+                    }] resume];
+                } else {
+                    [self tryITunesSearchFallbackForEntry:entry key:key diskPath:diskPath];
+                }
+            } else {
+                [self tryITunesSearchFallbackForEntry:entry key:key diskPath:diskPath];
+            }
         }
     }
-    return fallback;
+    return placeholder;
 }
 
 // Soft soapy dreamy white-and-mint 90s/Y2K pastel banner with glowing orb & glossy sheen
@@ -176,7 +268,6 @@
 
     UIColor *accent = [self colorFromHex:entry.accentHex fallback:[UIColor colorWithRed:0.16 green:0.70 blue:0.42 alpha:1.0]];
 
-    // Creamy white -> soft pastel mint gradient
     NSArray *bgColors = @[
         (__bridge id)[UIColor colorWithRed:0.98 green:1.00 blue:0.99 alpha:1.0].CGColor,
         (__bridge id)[UIColor colorWithRed:0.86 green:0.96 blue:0.90 alpha:1.0].CGColor,
@@ -187,8 +278,7 @@
     CGContextDrawLinearGradient(ctx, bgGrad, CGPointMake(0, 0), CGPointMake(size.width * 0.25, size.height), 0);
     CGGradientRelease(bgGrad);
 
-    // Soft dreamy blurred mint radial clouds ("мыльный" 90s glow)
-    NSArray *orb1 = @[ (__bridge id)[accent colorWithAlphaComponent:0.34].CGColor,
+    NSArray *orb1 = @[ (__bridge id)[accent colorWithAlphaComponent:0.30].CGColor,
                        (__bridge id)[accent colorWithAlphaComponent:0.0].CGColor ];
     CGGradientRef g1 = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)orb1, NULL);
     CGContextDrawRadialGradient(ctx, g1, CGPointMake(size.width * 0.5, size.height * 0.50), 6,
@@ -197,7 +287,6 @@
                                 CGPointMake(size.width * 0.16, size.height * 0.25), size.height * 0.55, 0);
     CGGradientRelease(g1);
 
-    // Subtle nostalgic 90s pastel graph lines
     [[accent colorWithAlphaComponent:0.10] setStroke];
     CGContextSetLineWidth(ctx, 1.0);
     for (CGFloat y = 16; y < size.height; y += 16) {
@@ -208,7 +297,6 @@
     }
     CGContextStrokePath(ctx);
 
-    // Curved soapy glossy top highlight (signature 90s/Y2K frosted glass bubble look)
     CGContextSaveGState(ctx);
     UIBezierPath *gloss = [UIBezierPath bezierPath];
     [gloss moveToPoint:CGPointMake(0, 0)];
@@ -226,7 +314,6 @@
     CGContextDrawLinearGradient(ctx, sg, CGPointMake(0, 0), CGPointMake(0, size.height * 0.52), 0);
     CGGradientRelease(sg);
     CGContextRestoreGState(ctx);
-
     CGColorSpaceRelease(cs);
 
     UIImage *out = UIGraphicsGetImageFromCurrentImageContext();

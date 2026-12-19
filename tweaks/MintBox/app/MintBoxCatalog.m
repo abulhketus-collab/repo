@@ -6,7 +6,7 @@
 #import <time.h>
 
 static NSString * const kMintBoxDefaultCatalogURL = @"https://abulhketus-collab.github.io/repo/store/catalog.json";
-static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v5.json";
+static NSString * const kMintBoxCacheFile = @"mintbox_catalog_cache_v6.json";
 
 static NSString *MBStr(NSDictionary *d, NSString *k, NSString *def) {
     id v = d[k];
@@ -47,6 +47,9 @@ static NSInteger MBVersionWeight(NSString *ver) {
     e.ipaURL = ipaURL;
     e.iconName = MBStr(dict, @"iconName", @"");
     e.iconURL = MBStr(dict, @"iconURL", @"");
+    if (!e.iconURL.length && !e.iconName.length && [e.ipaURL rangeOfString:@"archive.org/download/"].location != NSNotFound) {
+        e.iconURL = [e.ipaURL stringByAppendingString:@"/iTunesArtwork"];
+    }
     e.accentHex = MBStr(dict, @"accentHex", @"#22B564");
     id portFlag = dict[@"isModernPort"];
     e.isModernPort = [portFlag respondsToSelector:@selector(boolValue)] ? [portFlag boolValue] : NO;
